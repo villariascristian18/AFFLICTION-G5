@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/status_pill.dart';
@@ -104,8 +105,10 @@ class _ReviewerApprovedScreenState extends State<ReviewerApprovedScreen> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: entries.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(color: AppColors.borderSubtle, height: 1),
+                        separatorBuilder: (_, _) => const Divider(
+                          color: AppColors.borderSubtle,
+                          height: 1,
+                        ),
                         itemBuilder: (context, index) {
                           final item = entries[index];
                           return Padding(
@@ -114,7 +117,8 @@ class _ReviewerApprovedScreenState extends State<ReviewerApprovedScreen> {
                               children: [
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         item.subanen,
@@ -139,14 +143,20 @@ class _ReviewerApprovedScreenState extends State<ReviewerApprovedScreen> {
                                 const VerifiedPill(compact: true),
                                 const SizedBox(width: 8),
                                 OutlinedButton(
-                                  onPressed: () {
-                                    state.returnToQueue(item.id);
-                                    setState(() {});
+                                  onPressed: () async {
+                                    final returned = await state.returnToQueue(
+                                      item.id,
+                                    );
+                                    if (mounted && returned) setState(() {});
                                   },
                                   style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
                                     minimumSize: const Size(60, 36),
-                                    side: const BorderSide(color: AppColors.borderMedium),
+                                    side: const BorderSide(
+                                      color: AppColors.borderMedium,
+                                    ),
                                   ),
                                   child: const Text(
                                     'Revert',
@@ -180,11 +190,18 @@ class _ReviewerApprovedScreenState extends State<ReviewerApprovedScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: color),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ],
       ),

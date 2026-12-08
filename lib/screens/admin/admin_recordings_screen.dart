@@ -1,20 +1,65 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import '../../state/app_state.dart';
+
+import '../../models/lexicon_entry.dart';
+import '../../services/firebase_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/audio_player_widget.dart';
 
-class AdminRecordingsScreen extends StatelessWidget {
-  final AppState appState;
+class AdminRecordingsScreen extends StatefulWidget {
+  const AdminRecordingsScreen({super.key});
 
-  const AdminRecordingsScreen({super.key, required this.appState});
+  @override
+  State<AdminRecordingsScreen> createState() => _AdminRecordingsScreenState();
+}
 
-  final List<Map<String, dynamic>> _recordings = const [
-    {'subanen': 'Gompia gendaw', 'speaker': 'Timuay Datu Vicente', 'consent': 'Signed & Verified', 'date': '2 weeks ago', 'duration': 2},
-    {'subanen': 'Madagong', 'speaker': 'Bae Lilibeth', 'consent': 'Signed & Verified', 'date': '9 days ago', 'duration': 3},
-    {'subanen': 'Buklog', 'speaker': 'Council of Elders', 'consent': 'Signed & Verified', 'date': '1 month ago', 'duration': 2},
-    {'subanen': 'Balay', 'speaker': 'Elder Bae Maria', 'consent': 'Signed & Verified', 'date': '12 days ago', 'duration': 2},
-    {'subanen': 'Sample word', 'speaker': 'Contributor A', 'consent': 'Digital Consent Recorded', 'date': '2 days ago', 'duration': 2},
-  ];
+class _AdminRecordingsScreenState extends State<AdminRecordingsScreen> {
+  List<LexiconEntry> _recordings = const [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecordings();
+  }
+
+  Future<void> _loadRecordings() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final entries = await FirebaseService.fetchCommunityEntries();
+      if (!mounted) return;
+      setState(() {
+        _recordings = entries
+            .where(
+              (entry) =>
+                  entry.hasAudio &&
+                  entry.audioId != null &&
+                  entry.audioId!.isNotEmpty,
+            )
+            .toList();
+        _isLoading = false;
+      });
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage =
+            'Could not load recordings: ${error.message ?? error.code}';
+      });
+    }
+  }
+
+  Color _statusColor(EntryStatus status) {
+    return switch (status) {
+      EntryStatus.verified => AppColors.verifiedGreen,
+      EntryStatus.pending => AppColors.terracotta,
+      EntryStatus.rejected => AppColors.textMuted,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,66 +68,150 @@ class AdminRecordingsScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: AppColors.darkForest,
         foregroundColor: Colors.white,
-        title: const Text('Recordings & consent', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Community recordings',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh recordings',
+            onPressed: _isLoading ? null : _loadRecordings,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: _recordings.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final rec = _recordings[index];
-            return Container(
-              padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.borderLight, width: 1.5),
+                color: AppColors.lightForest,
+                borderRadius: BorderRadius.circular(14),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        rec['subanen'] as String,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.lightForest,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
+              child: const Text(
+                'Only audio files currently stored with community entries are shown. '
+                'Consent details are not recorded in the app.',
+                style: TextStyle(fontSize: 13, color: AppColors.darkSageText),
+              ),
+            ),
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _errorMessage != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.verified, size: 12, color: AppColors.verifiedGreen),
-                            const SizedBox(width: 4),
-                            Text(
-                              rec['consent'] as String,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.verifiedGreen,
-                              ),
+                            Text(_errorMessage!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: _loadRecordings,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Try again'),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Recorded by ${rec['speaker']} • ${rec['date']}',
-                    style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-                  ),
-                  const SizedBox(height: 12),
-                  AudioPronunciationPlayer(durationSeconds: rec['duration'] as int),
-                ],
-              ),
-            );
-          },
+                    )
+                  : _recordings.isEmpty
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No community recordings are stored yet.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadRecordings,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _recordings.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final entry = _recordings[index];
+                          final statusColor = _statusColor(entry.status);
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.borderLight,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        entry.subanen,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: statusColor.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        entry.status.name,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: statusColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Recorded by ${entry.submittedBy}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                AudioPronunciationPlayer(
+                                  durationSeconds: entry.audioDurationSeconds,
+                                  audioDataLoader: () =>
+                                      FirebaseService.fetchCommunityAudio(
+                                        entry.audioId!,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,12 +1,31 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+
 import '../models/lexicon_entry.dart';
+import '../models/managed_user_account.dart';
 import '../models/phrase_item.dart';
 import '../models/user_profile.dart';
 import '../data/sample_data.dart';
 import '../data/dictionary_loader.dart';
 import '../data/tagalog_bridge.dart';
+import '../services/ai_api_key_storage.dart';
 import '../services/ai_translation_service.dart';
 import '../services/firebase_service.dart';
+
+typedef CommunityEntrySaver = Future<void> Function(
+  LexiconEntry entry, {
+  Uint8List? audioBytes,
+});
+
+typedef TranslationCorrectionSaver = Future<void> Function({
+  required LexiconEntry entry,
+  required String proposedFilipino,
+  required String proposedEnglish,
+  required String submittedBy,
+  required String notes,
+});
 
 class TranslationHistoryItem {
   final String sourceText;
@@ -88,7 +107,8 @@ class AppState extends ChangeNotifier {
     AppNotification(
       id: 'notif-3',
       title: 'Daily Study Ready',
-      body: 'Practice 10 Subanen flashcards or test your knowledge in Quiz mode.',
+      body:
+          'Practice 10 Subanen flashcards or test your knowledge in Quiz mode.',
       timestamp: DateTime.now().subtract(const Duration(days: 2)),
       type: 'study',
     ),
@@ -113,16 +133,32 @@ class AppState extends ChangeNotifier {
 
   // Feedback toast stack (supports stacked notification pop-ups)
   final List<String> _toastStack = [];
+  final Map<String, String> _aiApiKeysByEmail = {};
+  final Set<String> _loadedAiApiKeyUsers = {};
+  final AiApiKeyStorage _aiApiKeyStorage;
+  final CommunityEntrySaver _communityEntrySaver;
+  final TranslationCorrectionSaver _translationCorrectionSaver;
+  StreamSubscription<dynamic>? _accountStatusSubscription;
+  String? _accountRestrictionReason;
+  bool _isHandlingAccountRestriction = false;
+  bool _isHandlingAccountDeletion = false;
+  bool _accountDeletedNeedsRegistration = false;
 
-  // Keep the Gemini key in memory only; never bundle a live key with the app.
-  String _aiApiKey = '';
-
-  AppState() {
+  AppState({
+    AiApiKeyStorage? aiApiKeyStorage,
+    CommunityEntrySaver? communityEntrySaver,
+    TranslationCorrectionSaver? translationCorrectionSaver,
+  }) : _aiApiKeyStorage = aiApiKeyStorage ?? FirestoreAiApiKeyStorage(),
+       _communityEntrySaver =
+           communityEntrySaver ?? FirebaseService.saveCommunityEntry,
+       _translationCorrectionSaver =
+           translationCorrectionSaver ??
+           FirebaseService.submitTranslationCorrection {
     _lexicon = [];
     _rebuildSearchIndex();
-    _pendingReviewQueue = List.from(SampleData.pendingReviewQueue);
-    _approvedEntries = List.from(SampleData.initialApprovedEntries);
-    _rejectedEntries = List.from(SampleData.initialRejectedEntries);
+    _pendingReviewQueue = [];
+    _approvedEntries = [];
+    _rejectedEntries = [];
     _phrasebook = List.from(SampleData.phrasebook);
     _loadFullDictionary();
     syncCommunityFromFirebase();
@@ -132,14 +168,27 @@ class AppState extends ChangeNotifier {
     if (!FirebaseService.isAvailable) return;
     try {
       final remote = await FirebaseService.fetchCommunityEntries();
-      if (remote.isEmpty) return;
+      final pendingCorrections = _currentUser.role == UserRole.admin
+          ? await FirebaseService.fetchPendingCorrectionSuggestions()
+          : const <LexiconEntry>[];
+      final rejectedCorrections = _currentUser.role == UserRole.admin
+          ? await FirebaseService.fetchRejectedCorrectionSuggestions()
+          : const <LexiconEntry>[];
       for (final entry in remote) {
         if (entry.status == EntryStatus.verified) {
-          if (!_approvedEntries.any((e) => e.id == entry.id)) {
+          final approvedIndex = _approvedEntries.indexWhere(
+            (e) => e.id == entry.id,
+          );
+          if (approvedIndex == -1) {
             _approvedEntries.insert(0, entry);
+          } else {
+            _approvedEntries[approvedIndex] = entry;
           }
-          if (!_lexicon.any((e) => e.id == entry.id)) {
+          final lexiconIndex = _lexicon.indexWhere((e) => e.id == entry.id);
+          if (lexiconIndex == -1) {
             _lexicon.insert(0, entry);
+          } else {
+            _lexicon[lexiconIndex] = entry;
           }
         } else if (entry.status == EntryStatus.pending) {
           if (!_pendingReviewQueue.any((e) => e.id == entry.id)) {
@@ -151,10 +200,153 @@ class AppState extends ChangeNotifier {
           }
         }
       }
+      for (final correction in pendingCorrections) {
+        if (!_pendingReviewQueue.any((entry) => entry.id == correction.id)) {
+          _pendingReviewQueue.insert(0, correction);
+        }
+      }
+      for (final correction in rejectedCorrections) {
+        if (!_rejectedEntries.any((entry) => entry.id == correction.id)) {
+          _rejectedEntries.insert(0, correction);
+        }
+      }
       _rebuildSearchIndex();
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to sync community entries: $e');
+    }
+  }
+
+  String? get accountRestrictionReason => _accountRestrictionReason;
+
+  void showAccountRestriction(String reason) {
+    _accountRestrictionReason = reason;
+    notifyListeners();
+  }
+
+  void clearAccountRestriction() {
+    if (_accountRestrictionReason == null) return;
+    _accountRestrictionReason = null;
+    notifyListeners();
+  }
+
+  void _watchAccountStatus(String uid) {
+    unawaited(_accountStatusSubscription?.cancel() ?? Future<void>.value());
+    if (FirebaseService.currentUserUid != uid) return;
+    try {
+      _accountStatusSubscription = FirebaseService.watchUserAccount(uid).listen(
+        (snapshot) {
+          final data = snapshot.data();
+          if (FirebaseService.isDeletedAccount(data)) {
+            unawaited(_handleDeletedAccount());
+            return;
+          }
+          final restriction = FirebaseService.accountRestrictionFrom(data);
+          if (restriction != null) {
+            unawaited(_handleAccountRestriction(restriction));
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          debugPrint('Failed to monitor account status: $error');
+        },
+      );
+    } on FirebaseException catch (error) {
+      debugPrint('Failed to monitor account status: ${error.message}');
+    }
+  }
+
+  Future<void> _handleAccountRestriction(
+    AccountRestrictionException restriction,
+  ) async {
+    if (_isHandlingAccountRestriction) return;
+    _isHandlingAccountRestriction = true;
+    _accountRestrictionReason = restriction.message;
+    _isSignedIn = false;
+    notifyListeners();
+    await _accountStatusSubscription?.cancel();
+    _accountStatusSubscription = null;
+    try {
+      await FirebaseService.signOut();
+    } on FirebaseException catch (error) {
+      debugPrint('Failed to sign out restricted account: ${error.message}');
+    }
+    _aiApiKeysByEmail.clear();
+    _loadedAiApiKeyUsers.clear();
+    _currentUser = _currentUser.copyWith(
+      name: 'Guest Learner',
+      email: 'guest@subanen.app',
+      role: UserRole.learner,
+    );
+    _isHandlingAccountRestriction = false;
+    notifyListeners();
+  }
+
+  bool get accountDeletedNeedsRegistration => _accountDeletedNeedsRegistration;
+
+  void clearAccountDeletedNavigation() {
+    _accountDeletedNeedsRegistration = false;
+  }
+
+  Future<void> _handleDeletedAccount() async {
+    if (_isHandlingAccountDeletion) return;
+    _isHandlingAccountDeletion = true;
+    _isSignedIn = false;
+    notifyListeners();
+    await _accountStatusSubscription?.cancel();
+    _accountStatusSubscription = null;
+    try {
+      await FirebaseService.signOut();
+    } on FirebaseException catch (error) {
+      debugPrint('Failed to sign out deleted account: ${error.message}');
+    }
+    _aiApiKeysByEmail.clear();
+    _loadedAiApiKeyUsers.clear();
+    _translationHistory.clear();
+    _recentSearches.clear();
+    _lexicon = _lexicon
+        .map((entry) => entry.isSaved ? entry.copyWith(isSaved: false) : entry)
+        .toList();
+    _rebuildSearchIndex();
+    _currentUser = _currentUser.copyWith(
+      name: 'Guest Learner',
+      email: 'guest@subanen.app',
+      role: UserRole.learner,
+      savedCount: 0,
+      entriesCount: 0,
+      verifiedCount: 0,
+    );
+    _accountDeletedNeedsRegistration = true;
+    _isHandlingAccountDeletion = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_accountStatusSubscription?.cancel());
+    super.dispose();
+  }
+
+  Future<int?> uploadDictionaryToFirebase(
+    List<LexiconEntry> entries, {
+    required void Function(int uploaded, int total) onProgress,
+  }) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can upload the dictionary.');
+      return null;
+    }
+
+    try {
+      await FirebaseService.uploadDictionaryEntries(
+        entries,
+        onProgress: onProgress,
+      );
+      return entries.length;
+    } on FirebaseException catch (error) {
+      showToast(
+        'Could not upload dictionary to Firebase: '
+        '${error.message ?? error.code}',
+      );
+      return null;
     }
   }
 
@@ -166,15 +358,74 @@ class AppState extends ChangeNotifier {
 
   Future<void> _loadFullDictionary() async {
     try {
-      final loaded = await DictionaryLoader.loadEntries();
-      final existing = _searchIndex
-          .map((item) => item.subanenLower)
+      final bundledEntries = await DictionaryLoader.loadEntries();
+      var overrides = <String, Map<String, dynamic>>{};
+      if (FirebaseService.hasSignedInUser) {
+        try {
+          overrides = await FirebaseService.fetchDictionaryOverrides();
+        } on FirebaseException catch (error) {
+          showToast(
+            'Could not load approved dictionary changes from Firebase: '
+            '${error.message ?? error.code}',
+          );
+        }
+      }
+
+      LexiconEntry applyOverride(LexiconEntry entry) {
+        final override = overrides[entry.id];
+        if (override == null) return entry;
+        return entry.copyWith(
+          subanen: override['subanen'] is String
+              ? override['subanen'] as String
+              : null,
+          phonetic: override['phonetic'] is String
+              ? override['phonetic'] as String
+              : null,
+          filipino: override['filipino'] is String
+              ? override['filipino'] as String
+              : null,
+          english: override['english'] is String
+              ? override['english'] as String
+              : null,
+          partOfSpeech: override['partOfSpeech'] is String
+              ? override['partOfSpeech'] as String
+              : null,
+          meaning: override['meaning'] is String
+              ? override['meaning'] as String
+              : null,
+          category: override['category'] is String
+              ? override['category'] as String
+              : null,
+        );
+      }
+
+      _lexicon.removeWhere(
+        (entry) =>
+            entry.sourceCollection != 'community_entries' &&
+            entry.ownerUid == null &&
+            overrides[entry.id]?['isDeleted'] == true,
+      );
+      for (var index = 0; index < _lexicon.length; index++) {
+        final entry = _lexicon[index];
+        if (entry.sourceCollection != 'community_entries' &&
+            entry.ownerUid == null &&
+            overrides.containsKey(entry.id)) {
+          _lexicon[index] = applyOverride(entry);
+        }
+      }
+
+      final existing = _lexicon
+          .map((entry) => entry.subanen.trim().toLowerCase())
           .toSet();
-      final additions = loaded
-          .where((e) => !existing.contains(e.subanen.trim().toLowerCase()))
+      final additions = bundledEntries
+          .where((entry) => overrides[entry.id]?['isDeleted'] != true)
+          .map(applyOverride)
+          .where(
+            (entry) => !existing.contains(entry.subanen.trim().toLowerCase()),
+          )
           .toList();
-      if (additions.isNotEmpty) {
-        _lexicon.addAll(additions);
+      _lexicon.addAll(additions);
+      if (additions.isNotEmpty || overrides.isNotEmpty) {
         _rebuildSearchIndex();
         notifyListeners();
       }
@@ -183,10 +434,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshDictionary() => _loadFullDictionary();
+
   // Getters
   UserProfile get currentUser => _currentUser;
   List<LexiconEntry> get lexicon => List.unmodifiable(_lexicon);
-  List<LexiconEntry> get pendingReviewQueue => List.unmodifiable(_pendingReviewQueue);
+  List<LexiconEntry> get pendingReviewQueue =>
+      List.unmodifiable(_pendingReviewQueue);
   List<LexiconEntry> get approvedEntries => List.unmodifiable(_approvedEntries);
   List<LexiconEntry> get rejectedEntries => List.unmodifiable(_rejectedEntries);
   List<PhraseItem> get phrasebook => List.unmodifiable(_phrasebook);
@@ -214,11 +468,13 @@ class AppState extends ChangeNotifier {
   LexiconEntry? get wordOfTheDay {
     if (_lexicon.isEmpty) return null;
     final candidates = _lexicon
-        .where((e) =>
-            e.subanen.length >= 3 &&
-            e.subanen.length <= 16 &&
-            e.english.isNotEmpty &&
-            e.english.length <= 80)
+        .where(
+          (e) =>
+              e.subanen.length >= 3 &&
+              e.subanen.length <= 16 &&
+              e.english.isNotEmpty &&
+              e.english.length <= 80,
+        )
         .toList();
     final pool = candidates.isNotEmpty ? candidates : _lexicon;
     final daySeed = DateTime.now().year * 366 + DateTime.now().day;
@@ -230,14 +486,19 @@ class AppState extends ChangeNotifier {
     Iterable<LexiconEntry> filtered;
     switch (topic) {
       case 'Nouns':
-        filtered = _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'noun');
+        filtered = _lexicon.where(
+          (e) => e.partOfSpeech.toLowerCase() == 'noun',
+        );
         break;
       case 'Verbs':
-        filtered = _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'verb');
+        filtered = _lexicon.where(
+          (e) => e.partOfSpeech.toLowerCase() == 'verb',
+        );
         break;
       case 'Adjectives':
-        filtered =
-            _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'adjective');
+        filtered = _lexicon.where(
+          (e) => e.partOfSpeech.toLowerCase() == 'adjective',
+        );
         break;
       case 'Saved Words':
         filtered = _lexicon.where((e) => e.isSaved);
@@ -246,10 +507,12 @@ class AppState extends ChangeNotifier {
         filtered = _approvedEntries;
         break;
       default:
-        filtered = _lexicon.where((e) =>
-            e.english.isNotEmpty &&
-            e.english.length <= 60 &&
-            e.subanen.length <= 18);
+        filtered = _lexicon.where(
+          (e) =>
+              e.english.isNotEmpty &&
+              e.english.length <= 60 &&
+              e.subanen.length <= 18,
+        );
     }
     final list = filtered.toList();
     if (list.length <= limit) return list;
@@ -301,15 +564,18 @@ class AppState extends ChangeNotifier {
     _isDarkMode = !_isDarkMode;
     notifyListeners();
   }
+
   String get searchDirection => _searchDirection;
   String get selectedDialect => _selectedDialect;
-  String get aiApiKey => _aiApiKey;
-  bool get hasAiApiKey => _aiApiKey.trim().isNotEmpty;
+  String get aiApiKey =>
+      _aiApiKeysByEmail[_currentUser.email.trim().toLowerCase()] ?? '';
+  bool get hasAiApiKey => aiApiKey.isNotEmpty;
   String? get toastMessage => _toastStack.isNotEmpty ? _toastStack.first : null;
   List<String> get toastStack => List.unmodifiable(_toastStack);
 
   int get pendingCount => _pendingReviewQueue.length;
-  int get aiPendingCount => _pendingReviewQueue.where((e) => e.isAiSuggestion).length;
+  int get aiPendingCount =>
+      _pendingReviewQueue.where((e) => e.isAiSuggestion).length;
   int get approvedTodayCount => _approvedEntries.length;
 
   void showToast(String message) {
@@ -335,16 +601,62 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> loadAiApiKey() async {
+    final userEmail = _currentUser.email.trim().toLowerCase();
+    if (_loadedAiApiKeyUsers.contains(userEmail)) return true;
+
+    try {
+      final savedKey = await _aiApiKeyStorage.readForUser(userEmail);
+      if (savedKey != null && savedKey.trim().isNotEmpty) {
+        _aiApiKeysByEmail[userEmail] = savedKey.trim();
+      }
+      _loadedAiApiKeyUsers.add(userEmail);
+      notifyListeners();
+      return true;
+    } on AiApiKeyStorageException catch (error) {
+      showToast(error.message);
+      return false;
+    }
+  }
+
+  Future<bool> setAiApiKey(String key) async {
+    final userEmail = _currentUser.email.trim().toLowerCase();
+    final cleanKey = key.trim();
+    try {
+      if (cleanKey.isEmpty) {
+        await _aiApiKeyStorage.deleteForUser(userEmail);
+      } else {
+        await _aiApiKeyStorage.writeForUser(userEmail, cleanKey);
+      }
+    } on AiApiKeyStorageException catch (error) {
+      showToast(error.message);
+      return false;
+    }
+
+    if (cleanKey.isEmpty) {
+      _aiApiKeysByEmail.remove(userEmail);
+      _loadedAiApiKeyUsers.add(userEmail);
+      showToast('Gemini API key removed from Firestore.');
+    } else {
+      _aiApiKeysByEmail[userEmail] = cleanKey;
+      _loadedAiApiKeyUsers.add(userEmail);
+      showToast(
+        'Your Gemini API key is saved to your private Firestore account.',
+      );
+    }
+    return true;
+  }
+
   void signIn({required String email, String? name}) {
     final cleanEmail = email.trim();
     final isAdmin = cleanEmail.toLowerCase() == FirebaseService.adminEmail;
     final derivedName = (name != null && name.trim().isNotEmpty)
         ? name.trim()
         : (isAdmin
-            ? 'Subanen Admin'
-            : (cleanEmail.contains('@')
-                ? cleanEmail.split('@').first
-                : 'Subanen Learner'));
+              ? 'Subanen Admin'
+              : (cleanEmail.contains('@')
+                    ? cleanEmail.split('@').first
+                    : 'Subanen Learner'));
     _currentUser = _currentUser.copyWith(
       email: cleanEmail.isNotEmpty ? cleanEmail : _currentUser.email,
       name: derivedName,
@@ -363,8 +675,28 @@ class AppState extends ChangeNotifier {
       role: session.role,
     );
     _isSignedIn = true;
+    _watchAccountStatus(session.uid);
+    unawaited(_loadFullDictionary());
+    unawaited(syncCommunityFromFirebase());
     notifyListeners();
   }
+
+  String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
+    'invalid-credential' || 'wrong-password' || 'user-not-found' =>
+      'Email or password is incorrect. If you forgot it, use Forgot password.',
+    'too-many-requests' =>
+      'Too many sign-in attempts. Wait a little and try again.',
+    'network-request-failed' => 'Check your internet connection and try again.',
+    'user-disabled' => 'This account is disabled. Contact the administrator.',
+    'email-already-in-use' =>
+      'An account already uses this email. Sign in, or reset its password.',
+    'weak-password' => 'Choose a stronger password and try again.',
+    'invalid-email' => 'Enter a valid email address.',
+    'deleted-account-recreation-needs-password' =>
+      error.message ??
+          'Use the existing password for this email, or reset it first.',
+    _ => error.message ?? 'Authentication failed (${error.code}).',
+  };
 
   Future<UserRole?> signInWithEmailPassword({
     required String email,
@@ -389,10 +721,23 @@ class AppState extends ChangeNotifier {
             role: res.role,
           );
           _isSignedIn = true;
+          _watchAccountStatus(res.uid);
+          unawaited(_loadFullDictionary());
+          unawaited(syncCommunityFromFirebase());
           showToast('Signed in as ${res.name}.');
           notifyListeners();
           return res.role;
         }
+      } on AccountRestrictionException catch (error) {
+        _accountRestrictionReason = error.message;
+        showToast(error.message);
+        return null;
+      } on DeletedAccountException catch (error) {
+        showToast(error.message);
+        return null;
+      } on FirebaseAuthException catch (error) {
+        showToast(_authErrorMessage(error));
+        return null;
       } catch (e) {
         showToast('Sign in failed: $e');
         return null;
@@ -400,7 +745,8 @@ class AppState extends ChangeNotifier {
       return null;
     }
 
-    final isAdmin = cleanEmail.toLowerCase() == FirebaseService.adminEmail &&
+    final isAdmin =
+        cleanEmail.toLowerCase() == FirebaseService.adminEmail &&
         password == FirebaseService.adminPassword;
     signIn(email: cleanEmail);
     if (isAdmin) {
@@ -408,6 +754,31 @@ class AppState extends ChangeNotifier {
       return UserRole.admin;
     }
     return _currentUser.role;
+  }
+
+  Future<bool> sendPasswordResetEmail(String email) async {
+    final cleanEmail = email.trim();
+    if (!cleanEmail.contains('@')) {
+      showToast('Enter a valid email address.');
+      return false;
+    }
+    if (!FirebaseService.isAvailable) {
+      showToast('Password reset is unavailable without a Firebase connection.');
+      return false;
+    }
+    try {
+      await FirebaseService.sendPasswordResetEmail(cleanEmail);
+      showToast(
+        'If an account exists for this email, a reset link has been sent.',
+      );
+      return true;
+    } on FirebaseAuthException catch (error) {
+      showToast('Could not send reset email: ${_authErrorMessage(error)}');
+      return false;
+    } on FirebaseException catch (error) {
+      showToast('Could not send reset email: ${error.message ?? error.code}');
+      return false;
+    }
   }
 
   Future<bool> registerWithEmailPassword({
@@ -428,12 +799,21 @@ class AppState extends ChangeNotifier {
             name: res.name,
             email: res.email,
             role: res.role,
+            savedCount: 0,
+            entriesCount: 0,
+            verifiedCount: 0,
           );
           _isSignedIn = true;
+          _watchAccountStatus(res.uid);
+          unawaited(_loadFullDictionary());
+          unawaited(syncCommunityFromFirebase());
           showToast('Account created for ${res.name}.');
           notifyListeners();
           return true;
         }
+      } on FirebaseAuthException catch (error) {
+        showToast(_authErrorMessage(error));
+        return false;
       } catch (e) {
         showToast('Sign up failed: $e');
         return false;
@@ -458,9 +838,16 @@ class AppState extends ChangeNotifier {
           role: res.role,
         );
         _isSignedIn = true;
+        _watchAccountStatus(res.uid);
+        unawaited(_loadFullDictionary());
+        unawaited(syncCommunityFromFirebase());
         showToast('Signed in with Google as ${res.name}.');
         notifyListeners();
         return res.role;
+      } on AccountRestrictionException catch (error) {
+        _accountRestrictionReason = error.message;
+        showToast(error.message);
+        return null;
       } catch (e) {
         showToast('Google sign-in failed: $e');
         return null;
@@ -470,10 +857,7 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  void registerAccount({
-    required String name,
-    required String email,
-  }) {
+  void registerAccount({required String name, required String email}) {
     _currentUser = _currentUser.copyWith(
       name: name.trim().isNotEmpty ? name.trim() : 'Subanen Learner',
       email: email.trim().isNotEmpty ? email.trim() : _currentUser.email,
@@ -484,8 +868,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void signOut() {
-    FirebaseService.signOut();
+  Future<void> signOut() async {
+    await _accountStatusSubscription?.cancel();
+    _accountStatusSubscription = null;
+    await FirebaseService.signOut();
+    _aiApiKeysByEmail.clear();
+    _loadedAiApiKeyUsers.clear();
+    _accountRestrictionReason = null;
     _isSignedIn = false;
     _currentUser = _currentUser.copyWith(
       name: 'Guest Learner',
@@ -494,6 +883,45 @@ class AppState extends ChangeNotifier {
     );
     showToast('Signed out.');
     notifyListeners();
+  }
+
+  Future<bool> deleteCommunityPost(String entryId) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can delete community posts.');
+      return false;
+    }
+    LexiconEntry? audioEntry;
+    for (final entry in [
+      ..._approvedEntries,
+      ..._pendingReviewQueue,
+      ..._rejectedEntries,
+    ]) {
+      if (entry.id == entryId) {
+        audioEntry = entry;
+        break;
+      }
+    }
+    try {
+      await FirebaseService.deleteCommunityEntry(
+        entryId,
+        audioId: audioEntry?.audioId ?? entryId,
+        itemLabel: audioEntry?.subanen,
+      );
+    } on FirebaseException catch (error) {
+      showToast(
+        'Could not delete the community post: '
+        '${error.message ?? error.code}',
+      );
+      return false;
+    }
+    _approvedEntries.removeWhere((entry) => entry.id == entryId);
+    _pendingReviewQueue.removeWhere((entry) => entry.id == entryId);
+    _rejectedEntries.removeWhere((entry) => entry.id == entryId);
+    _lexicon.removeWhere((entry) => entry.id == entryId);
+    _rebuildSearchIndex();
+    showToast('Community post deleted.');
+    notifyListeners();
+    return true;
   }
 
   void addTranslationHistory({
@@ -505,7 +933,9 @@ class AppState extends ChangeNotifier {
     final t = translatedText.trim();
     if (s.isEmpty || t.isEmpty) return;
     _translationHistory.removeWhere(
-      (item) => item.sourceText.toLowerCase() == s.toLowerCase() && item.direction == direction,
+      (item) =>
+          item.sourceText.toLowerCase() == s.toLowerCase() &&
+          item.direction == direction,
     );
     _translationHistory.insert(
       0,
@@ -540,7 +970,9 @@ class AppState extends ChangeNotifier {
   }
 
   void updateName(String name) {
-    _currentUser = _currentUser.copyWith(name: name.trim().isEmpty ? 'Your name' : name.trim());
+    _currentUser = _currentUser.copyWith(
+      name: name.trim().isEmpty ? 'Your name' : name.trim(),
+    );
     showToast('Profile updated.');
     notifyListeners();
   }
@@ -623,10 +1055,12 @@ class AppState extends ChangeNotifier {
 
     for (final item in _searchIndex) {
       if (!_matchesDialect(item, activeDialect)) continue;
-      final tagalogMatch = tagalogGlosses.isNotEmpty &&
+      final tagalogMatch =
+          tagalogGlosses.isNotEmpty &&
           tagalogGlosses.any(
-            (g) => RegExp(r'\b' + RegExp.escape(g) + r'\b')
-                .hasMatch(item.englishLower),
+            (g) =>
+                RegExp(r'\b' + RegExp.escape(g) + r'\b')
+                    .hasMatch(item.englishLower),
           );
 
       if (item.subanenLower == clean ||
@@ -681,40 +1115,66 @@ class AppState extends ChangeNotifier {
           item.englishLower == clean) {
         return item.entry;
       }
-      final tagalogMatch = tagalogGlosses.isNotEmpty &&
+      final tagalogMatch =
+          tagalogGlosses.isNotEmpty &&
           tagalogGlosses.any(
-            (g) => RegExp(r'\b' + RegExp.escape(g) + r'\b')
-                .hasMatch(item.englishLower),
+            (g) =>
+                RegExp(r'\b' + RegExp.escape(g) + r'\b')
+                    .hasMatch(item.englishLower),
           );
-      prefixMatch ??= (item.subanenLower.startsWith(clean) ||
+      prefixMatch ??=
+          (item.subanenLower.startsWith(clean) ||
               item.filipinoLower.startsWith(clean) ||
               item.englishLower.startsWith(clean) ||
               tagalogMatch)
           ? item.entry
           : null;
-      containsMatch ??= (item.subanenLower.contains(clean) ||
+      containsMatch ??=
+          (item.subanenLower.contains(clean) ||
               item.filipinoLower.contains(clean) ||
               item.englishLower.contains(clean))
           ? item.entry
           : null;
     }
+    if (clean.contains(RegExp(r'\s'))) return null;
     return prefixMatch ?? containsMatch;
-  }
-
-  void setAiApiKey(String key) {
-    _aiApiKey = key.trim();
-    showToast(_aiApiKey.isEmpty
-        ? 'AI API key cleared.'
-        : 'Gemini AI API key configured for this session.');
-    notifyListeners();
   }
 
   List<LexiconEntry> _buildAiGroundingContext(String clean) {
     const stopWords = {
-      'the', 'a', 'an', 'is', 'are', 'was', 'were', 'to', 'of', 'in', 'on',
-      'at', 'for', 'and', 'or', 'ng', 'na', 'sa', 'ang', 'mga', 'si', 'ni',
+      'the',
+      'a',
+      'an',
+      'is',
+      'are',
+      'was',
+      'were',
+      'to',
+      'of',
+      'in',
+      'on',
+      'at',
+      'for',
+      'and',
+      'or',
+      'ng',
+      'na',
+      'sa',
+      'ang',
+      'mga',
+      'si',
+      'ni',
     };
-    const subanenPrefixes = ['mig', 'mog', 'peg', 'min', 'ka', 'ki', 'ma', 'mi'];
+    const subanenPrefixes = [
+      'mig',
+      'mog',
+      'peg',
+      'min',
+      'ka',
+      'ki',
+      'ma',
+      'mi',
+    ];
 
     final contextMap = <String, LexiconEntry>{};
     void addMatches(String term, int limit) {
@@ -752,11 +1212,11 @@ class AppState extends ChangeNotifier {
     return contextMap.values.toList();
   }
 
-  Future<LexiconEntry> searchWithAi(String query) async {
+  Future<LexiconEntry?> searchWithAi(String query) async {
     final clean = query.trim();
-    if (clean.isEmpty) return generateAiSuggestion(clean);
+    if (clean.isEmpty) return null;
 
-    // 1. Return exact SIL / admin-verified entry immediately to guarantee 100% lexical accuracy
+    // Prefer exact verified dictionary matches over generated suggestions.
     final lower = clean.toLowerCase();
     for (final item in _searchIndex) {
       if (item.subanenLower == lower ||
@@ -767,7 +1227,8 @@ class AppState extends ChangeNotifier {
     }
 
     if (!hasAiApiKey) {
-      return generateAiSuggestion(clean);
+      showToast('Add your Gemini API key in Settings to use Ask AI.');
+      return null;
     }
 
     final dictionaryContext = _buildAiGroundingContext(clean);
@@ -777,51 +1238,18 @@ class AppState extends ChangeNotifier {
         query: clean,
         direction: _searchDirection,
         dialect: _selectedDialect,
-        apiKey: _aiApiKey,
+        apiKey: aiApiKey,
         dictionaryContext: dictionaryContext,
         submittedBy: _currentUser.name,
       );
     } on AiServiceException catch (e) {
       showToast(e.message);
-      return generateAiSuggestion(clean);
-    } catch (_) {
-      showToast('AI lookup failed. Showing offline approximation.');
-      return generateAiSuggestion(clean);
+      return null;
+    } catch (e) {
+      debugPrint('AI lookup failed: $e');
+      showToast('AI lookup failed. Please try again.');
+      return null;
     }
-  }
-
-  LexiconEntry generateAiSuggestion(String query) {
-    final isFilToSub = _searchDirection.startsWith('Filipino');
-    final isEngToSub = _searchDirection.startsWith('English');
-
-    String subanen = query;
-    String filipino = 'Salin sa Filipino (AI suggestion)';
-    String english = 'English translation (AI suggestion)';
-
-    if (isFilToSub) {
-      filipino = query;
-      subanen = '$query (Subanen approximation)';
-      english = 'English equivalent of $query';
-    } else if (isEngToSub) {
-      english = query;
-      subanen = '$query (Subanen approximation)';
-      filipino = 'Filipino equivalent of $query';
-    }
-
-    return LexiconEntry(
-      id: 'ai-${DateTime.now().millisecondsSinceEpoch}',
-      subanen: subanen,
-      phonetic: '/un·ve·ri·fied/',
-      filipino: filipino,
-      english: english,
-      partOfSpeech: 'Phrase',
-      meaning: 'Generated by pretrained multilingual AI. Not yet reviewed by a Subanen native speaker.',
-      isVerified: false,
-      isAiSuggestion: true,
-      hasAudio: false,
-      status: EntryStatus.pending,
-      submittedBy: _currentUser.name,
-    );
   }
 
   void toggleSaveWord(String entryId) {
@@ -835,7 +1263,9 @@ class AppState extends ChangeNotifier {
         _searchIndex[idx] = _SearchIndexItem.fromEntry(updated);
       }
       _currentUser = _currentUser.copyWith(
-        savedCount: newSaved ? _currentUser.savedCount + 1 : _currentUser.savedCount - 1,
+        savedCount: newSaved
+            ? _currentUser.savedCount + 1
+            : _currentUser.savedCount - 1,
       );
       FirebaseService.saveBookmark(entry: updated, isSaved: newSaved);
       showToast(newSaved ? 'Saved to your words.' : 'Removed from your words.');
@@ -849,44 +1279,56 @@ class AppState extends ChangeNotifier {
       final phrase = _phrasebook[idx];
       final newSaved = !phrase.isSaved;
       _phrasebook[idx] = phrase.copyWith(isSaved: newSaved);
-      showToast(newSaved ? 'Saved to your phrases.' : 'Removed from saved phrases.');
+      showToast(
+        newSaved ? 'Saved to your phrases.' : 'Removed from saved phrases.',
+      );
       notifyListeners();
     }
   }
 
-  void submitContribution({
+  Future<bool> submitContribution({
     required String subanen,
     required String filipino,
     required String english,
     String? example,
-    bool hasAudio = false,
-  }) {
+    Uint8List? audioBytes,
+    int audioDurationSeconds = 0,
+  }) async {
+    final id = 'contrib-${DateTime.now().microsecondsSinceEpoch}';
     final newEntry = LexiconEntry(
-      id: 'contrib-${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       subanen: subanen.trim(),
       phonetic: '/${subanen.trim().toLowerCase()}/',
       filipino: filipino.trim(),
       english: english.trim(),
       partOfSpeech: subanen.trim().contains(' ') ? 'Phrase' : 'Word',
-      meaning: 'Contributed by ${_currentUser.name} awaiting community speaker verification.',
+      meaning:
+          'Contributed by ${_currentUser.name} awaiting community speaker verification.',
       exampleSubanen: example?.trim() ?? '',
       exampleFilipino: '',
       exampleEnglish: '',
       culturalNote: 'Submitted with informed speaker consent to safeguard Subanen heritage.',
       isVerified: false,
       isAiSuggestion: false,
-      hasAudio: hasAudio,
-      audioDurationSeconds: hasAudio ? 3 : 0,
+      hasAudio: audioBytes != null,
+      audioDurationSeconds: audioBytes == null
+          ? 0
+          : audioDurationSeconds.clamp(1, 5),
+      audioId: audioBytes == null ? null : id,
+      ownerUid: FirebaseService.currentUserUid,
       category: 'General',
       submittedBy: _currentUser.name,
       status: EntryStatus.pending,
     );
 
+    if (!await _saveCommunityEntry(newEntry, audioBytes: audioBytes)) {
+      return false;
+    }
+
     _pendingReviewQueue.insert(0, newEntry);
     _currentUser = _currentUser.copyWith(
       entriesCount: _currentUser.entriesCount + 1,
     );
-    FirebaseService.saveCommunityEntry(newEntry);
     addNotification(
       title: 'Word Submitted for Review',
       body: '"${newEntry.subanen}" is awaiting admin verification.',
@@ -894,9 +1336,98 @@ class AppState extends ChangeNotifier {
     );
     showToast('Submitted for review. Thank you for contributing!');
     notifyListeners();
+    return true;
   }
 
-  void adminAddVerifiedWord({
+  Future<bool> suggestTranslationCorrection({
+    required LexiconEntry entry,
+    required String filipino,
+    required String english,
+    String notes = '',
+  }) async {
+    try {
+      await _translationCorrectionSaver(
+        entry: entry,
+        proposedFilipino: filipino,
+        proposedEnglish: english,
+        submittedBy: _currentUser.name,
+        notes: notes,
+      );
+    } on FirebaseException catch (error) {
+      showToast('Could not submit correction: ${error.message ?? error.code}');
+      return false;
+    } on ArgumentError catch (error) {
+      showToast('Could not submit correction: ${error.message}');
+      return false;
+    }
+    showToast('Correction sent to the admin for review.');
+    return true;
+  }
+
+  Future<bool> updateApprovedEntry(LexiconEntry updatedEntry) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can edit approved words.');
+      return false;
+    }
+    final isCommunityEntry =
+        updatedEntry.sourceCollection == 'community_entries' ||
+        updatedEntry.ownerUid != null;
+    if (!isCommunityEntry) {
+      try {
+        await FirebaseService.updateApprovedDictionaryEntry(updatedEntry);
+      } on FirebaseException catch (error) {
+        showToast(
+          'Could not update dictionary word: ${error.message ?? error.code}',
+        );
+        return false;
+      }
+    } else if (!await _saveCommunityEntry(updatedEntry)) {
+      return false;
+    }
+    final index = _lexicon.indexWhere((entry) => entry.id == updatedEntry.id);
+    if (index >= 0) _lexicon[index] = updatedEntry;
+    final approvedIndex = _approvedEntries.indexWhere(
+      (entry) => entry.id == updatedEntry.id,
+    );
+    if (approvedIndex >= 0) _approvedEntries[approvedIndex] = updatedEntry;
+    _rebuildSearchIndex();
+    showToast('Approved word updated.');
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> deleteApprovedEntry(String entryId) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can delete approved words.');
+      return false;
+    }
+    final index = _lexicon.indexWhere((entry) => entry.id == entryId);
+    if (index == -1) return false;
+    final entry = _lexicon[index];
+    if (entry.sourceCollection == 'community_entries' ||
+        entry.ownerUid != null) {
+      return deleteCommunityPost(entryId);
+    }
+    try {
+      await FirebaseService.deleteApprovedDictionaryEntry(
+        entryId: entryId,
+        itemLabel: entry.subanen,
+      );
+    } on FirebaseException catch (error) {
+      showToast(
+        'Could not delete dictionary word: ${error.message ?? error.code}',
+      );
+      return false;
+    }
+    _lexicon.removeAt(index);
+    _approvedEntries.removeWhere((approved) => approved.id == entryId);
+    _rebuildSearchIndex();
+    showToast('Approved word deleted.');
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> adminAddVerifiedWord({
     required String subanen,
     required String english,
     required String filipino,
@@ -904,9 +1435,9 @@ class AppState extends ChangeNotifier {
     String partOfSpeech = 'Word',
     String exampleSubanen = '',
     String culturalNote = '',
-  }) {
+  }) async {
     final cleanSub = subanen.trim();
-    if (cleanSub.isEmpty) return;
+    if (cleanSub.isEmpty) return false;
     final entry = LexiconEntry(
       id: 'admin-${DateTime.now().millisecondsSinceEpoch}',
       subanen: cleanSub,
@@ -923,12 +1454,13 @@ class AppState extends ChangeNotifier {
       isVerified: true,
       isAiSuggestion: false,
       submittedBy: _currentUser.name,
+      ownerUid: FirebaseService.currentUserUid,
       status: EntryStatus.verified,
     );
+    if (!await _saveCommunityEntry(entry)) return false;
     _approvedEntries.insert(0, entry);
     _lexicon.insert(0, entry);
     _rebuildSearchIndex();
-    FirebaseService.saveCommunityEntry(entry);
     addNotification(
       title: 'New Verified Word Published',
       body: '"$cleanSub" was published to the dictionary by Admin.',
@@ -936,6 +1468,7 @@ class AppState extends ChangeNotifier {
     );
     showToast('Published "$cleanSub" to Firebase & Community Hub.');
     notifyListeners();
+    return true;
   }
 
   void sendAiForReview(LexiconEntry aiEntry) {
@@ -951,64 +1484,195 @@ class AppState extends ChangeNotifier {
 
   void reportIssue(LexiconEntry entry) {
     entry.isReported = !entry.isReported;
-    showToast(entry.isReported
-        ? 'Thanks. Our reviewers will look at this issue.'
-        : 'Report withdrawn.');
+    showToast(
+      entry.isReported
+          ? 'Thanks. Our reviewers will look at this issue.'
+          : 'Report withdrawn.',
+    );
     notifyListeners();
   }
 
-  void approveEntry(String id, {String? filipino, String? english, String? notes}) {
+  Future<bool> approveEntry(
+    String id, {
+    String? filipino,
+    String? english,
+    String? notes,
+  }) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can approve community posts.');
+      return false;
+    }
+
     final idx = _pendingReviewQueue.indexWhere((e) => e.id == id);
-    if (idx != -1) {
-      final entry = _pendingReviewQueue.removeAt(idx);
-      final approved = entry.copyWith(
-        filipino: filipino ?? entry.filipino,
-        english: english ?? entry.english,
-        reviewerNotes: notes,
-        isVerified: true,
-        status: EntryStatus.verified,
-      );
-      _approvedEntries.insert(0, approved);
-      _lexicon.insert(0, approved);
+    if (idx == -1) return false;
+    final entry = _pendingReviewQueue[idx];
+    if (entry.isCorrectionSuggestion) {
+      if (entry.correctionTargetId?.isNotEmpty != true) {
+        showToast('This correction is missing its original entry reference.');
+        return false;
+      }
+      try {
+        await FirebaseService.approveTranslationCorrection(
+          suggestionId: entry.id,
+          filipino: filipino ?? entry.filipino,
+          english: english ?? entry.english,
+          notes: notes ?? '',
+        );
+      } on FirebaseException catch (error) {
+        showToast(
+          'Could not apply translation correction: '
+          '${error.message ?? error.code}',
+        );
+        return false;
+      } on ArgumentError catch (error) {
+        showToast('Could not apply translation correction: ${error.message}');
+        return false;
+      }
+
+      final targetId = entry.correctionTargetId;
+      if (targetId != null) {
+        for (var index = 0; index < _lexicon.length; index++) {
+          if (_lexicon[index].id == targetId) {
+            _lexicon[index] = _lexicon[index].copyWith(
+              filipino: filipino ?? entry.filipino,
+              english: english ?? entry.english,
+            );
+          }
+        }
+        for (var index = 0; index < _approvedEntries.length; index++) {
+          if (_approvedEntries[index].id == targetId) {
+            _approvedEntries[index] = _approvedEntries[index].copyWith(
+              filipino: filipino ?? entry.filipino,
+              english: english ?? entry.english,
+            );
+          }
+        }
+      }
+      _pendingReviewQueue.removeWhere((pending) => pending.id == id);
       _rebuildSearchIndex();
-      FirebaseService.saveCommunityEntry(approved);
       addNotification(
-        title: 'Community Word Approved',
-        body: '"${approved.subanen}" is now live in the Community Hub.',
+        title: 'Translation correction approved',
+        body:
+            '"${entry.subanen}" was updated in its existing dictionary entry.',
         type: 'community',
       );
-      showToast('Entry approved and marked "Verified".');
+      showToast('Correction applied to the existing translation.');
       notifyListeners();
+      return true;
     }
+
+    final approved = entry.copyWith(
+      filipino: filipino ?? entry.filipino,
+      english: english ?? entry.english,
+      reviewerNotes: notes,
+      isVerified: true,
+      status: EntryStatus.verified,
+    );
+    if (!await _saveCommunityEntry(approved)) return false;
+    final currentIdx = _pendingReviewQueue.indexWhere((e) => e.id == id);
+    if (currentIdx == -1) return false;
+    _pendingReviewQueue.removeAt(currentIdx);
+    _approvedEntries.insert(0, approved);
+    _lexicon.insert(0, approved);
+    _rebuildSearchIndex();
+    addNotification(
+      title: 'Community Word Approved',
+      body: '"${approved.subanen}" is now live in the Community Hub.',
+      type: 'community',
+    );
+    showToast('Entry approved and marked "Verified".');
+    notifyListeners();
+    return true;
   }
 
-  void rejectEntry(String id, String reason) {
+  Future<bool> rejectEntry(String id, String reason) async {
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can reject community posts.');
+      return false;
+    }
+
     final idx = _pendingReviewQueue.indexWhere((e) => e.id == id);
-    if (idx != -1) {
-      final entry = _pendingReviewQueue.removeAt(idx);
-      final rejected = entry.copyWith(
-        reviewerNotes: reason,
-        status: EntryStatus.rejected,
+    if (idx == -1) return false;
+    final entry = _pendingReviewQueue[idx];
+    if (entry.isCorrectionSuggestion) {
+      final targetId = entry.correctionTargetId;
+      if (targetId == null || targetId.isEmpty) {
+        showToast('This correction is missing its original entry reference.');
+        return false;
+      }
+      try {
+        await FirebaseService.rejectTranslationCorrection(
+          suggestionId: entry.id,
+          targetId: targetId,
+          itemLabel: entry.subanen,
+          reason: reason,
+        );
+      } on FirebaseException catch (error) {
+        showToast(
+          'Could not reject translation correction: '
+          '${error.message ?? error.code}',
+        );
+        return false;
+      }
+      _pendingReviewQueue.removeWhere((pending) => pending.id == id);
+      _rejectedEntries.insert(
+        0,
+        entry.copyWith(reviewerNotes: reason, status: EntryStatus.rejected),
       );
-      _rejectedEntries.insert(0, rejected);
-      FirebaseService.saveCommunityEntry(rejected);
-      showToast('Entry returned or rejected with notes.');
+      showToast('Correction suggestion rejected with notes.');
       notifyListeners();
+      return true;
     }
+
+    final rejected = entry.copyWith(
+      reviewerNotes: reason,
+      status: EntryStatus.rejected,
+    );
+    if (!await _saveCommunityEntry(rejected)) return false;
+    final currentIdx = _pendingReviewQueue.indexWhere((e) => e.id == id);
+    if (currentIdx == -1) return false;
+    _pendingReviewQueue.removeAt(currentIdx);
+    _rejectedEntries.insert(0, rejected);
+    showToast('Entry returned or rejected with notes.');
+    notifyListeners();
+    return true;
   }
 
-  void returnToQueue(String id) {
+  Future<bool> returnToQueue(String id) async {
     final idx = _approvedEntries.indexWhere((e) => e.id == id);
-    if (idx != -1) {
-      final entry = _approvedEntries.removeAt(idx);
-      _lexicon.removeWhere((e) => e.id == id);
-      _rebuildSearchIndex();
-      _pendingReviewQueue.insert(0, entry.copyWith(
-        status: EntryStatus.pending,
-        isVerified: false,
-      ));
-      showToast('Entry moved back to pending review queue.');
-      notifyListeners();
+    if (idx == -1) return false;
+    final pending = _approvedEntries[idx].copyWith(
+      status: EntryStatus.pending,
+      isVerified: false,
+    );
+    if (!await _saveCommunityEntry(pending)) return false;
+    final currentIdx = _approvedEntries.indexWhere((e) => e.id == id);
+    if (currentIdx == -1) return false;
+    _approvedEntries.removeAt(currentIdx);
+    _lexicon.removeWhere((e) => e.id == id);
+    _rebuildSearchIndex();
+    _pendingReviewQueue.insert(0, pending);
+    showToast('Entry moved back to pending review queue.');
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> _saveCommunityEntry(
+    LexiconEntry entry, {
+    Uint8List? audioBytes,
+  }) async {
+    try {
+      await _communityEntrySaver(entry, audioBytes: audioBytes);
+      return true;
+    } on FirebaseException catch (error) {
+      showToast(
+        'Could not save community data to Firebase: '
+        '${error.message ?? error.code}',
+      );
+      return false;
+    } on ArgumentError catch (error) {
+      showToast('Could not save community audio: ${error.message}');
+      return false;
     }
   }
 }
@@ -1038,4 +1702,3 @@ class _SearchIndexItem {
     );
   }
 }
-

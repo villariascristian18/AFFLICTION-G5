@@ -1,5 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:record/record.dart';
+
+import '../../services/audio_recording_utils.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 
@@ -24,12 +31,19 @@ class _ContributeScreenState extends State<ContributeScreen> {
   final _filipinoController = TextEditingController();
   final _englishController = TextEditingController();
   final _exampleController = TextEditingController();
+  final _audioRecorder = AudioRecorder();
+  final _previewPlayer = AudioPlayer();
 
   String _micState = 'idle'; // 'idle', 'recording', 'recorded'
   int _recordSeconds = 0;
   Timer? _recordTimer;
+  StreamSubscription<Uint8List>? _audioStreamSubscription;
+  late final StreamSubscription<void> _previewCompleteSubscription;
+  BytesBuilder _pcmBuffer = BytesBuilder(copy: false);
+  Uint8List? _recordedAudio;
   bool _consent = false;
   bool _isAiFilling = false;
+  bool _isSubmitting = false;
 
   Future<void> _autoFillWithAi() async {
     final word = _subanenController.text.trim();
@@ -37,6 +51,10 @@ class _ContributeScreenState extends State<ContributeScreen> {
     setState(() => _isAiFilling = true);
     final aiEntry = await widget.appState.searchWithAi(word);
     if (!mounted) return;
+    if (aiEntry == null) {
+      setState(() => _isAiFilling = false);
+      return;
+    }
     setState(() {
       _isAiFilling = false;
       if (_filipinoController.text.trim().isEmpty) {
@@ -56,12 +74,22 @@ class _ContributeScreenState extends State<ContributeScreen> {
   @override
   void initState() {
     super.initState();
-    _subanenController = TextEditingController(text: widget.initialSubanen ?? '');
+    _subanenController = TextEditingController(
+      text: widget.initialSubanen ?? '',
+    );
+    _previewCompleteSubscription = _previewPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _recordTimer?.cancel();
+    final streamSubscription = _audioStreamSubscription;
+    if (streamSubscription != null) unawaited(streamSubscription.cancel());
+    unawaited(_previewCompleteSubscription.cancel());
+    unawaited(_audioRecorder.dispose());
+    unawaited(_previewPlayer.dispose());
     _subanenController.dispose();
     _filipinoController.dispose();
     _englishController.dispose();
@@ -84,134 +112,242 @@ class _ContributeScreenState extends State<ContributeScreen> {
     }
   }
 
-  void _toggleMic() {
-    setState(() {
-      if (_micState == 'recording') {
-        _micState = 'recorded';
-        _recordTimer?.cancel();
-      } else {
-        _micState = 'recording';
-        _recordSeconds = 0;
-        _recordTimer?.cancel();
-        _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-          setState(() {
-            _recordSeconds++;
-            if (_recordSeconds >= 5) {
-              _micState = 'recorded';
-              _recordTimer?.cancel();
-            }
-          });
-        });
+  Future<void> _toggleMic() async {
+    if (_micState == 'recording') {
+      await _stopRecording();
+      return;
+    }
+
+    try {
+      if (!await _audioRecorder.hasPermission()) {
+        if (!mounted) return;
+        widget.appState.showToast('Allow microphone access to record audio.');
+        return;
       }
-    });
+      if (!mounted) return;
+
+      _pcmBuffer = BytesBuilder(copy: false);
+      final stream = await _audioRecorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
+      );
+      _audioStreamSubscription = stream.listen(
+        _pcmBuffer.add,
+        onError: (Object error) {
+          unawaited(_audioRecorder.stop());
+          if (!mounted) return;
+          _recordTimer?.cancel();
+          setState(() => _micState = 'idle');
+          widget.appState.showToast('Audio recording failed: $error');
+        },
+      );
+
+      setState(() {
+        _recordedAudio = null;
+        _recordSeconds = 0;
+        _micState = 'recording';
+      });
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) return;
+        setState(() => _recordSeconds++);
+        if (_recordSeconds >= 5) _stopRecording();
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      widget.appState.showToast(
+        'Could not start recording: ${error.message ?? error.code}',
+      );
+    } on MissingPluginException {
+      if (!mounted) return;
+      widget.appState.showToast(
+        'Audio recording is unavailable on this device.',
+      );
+    }
   }
 
-  void _submit() {
-    if (!_isFormReady) return;
+  Future<void> _stopRecording() async {
+    if (_micState != 'recording') return;
+    _recordTimer?.cancel();
+    try {
+      await _audioRecorder.stop();
+      await _audioStreamSubscription?.cancel();
+      if (!mounted) return;
+      final pcmBytes = _pcmBuffer.takeBytes();
+      if (pcmBytes.isEmpty) {
+        setState(() => _micState = 'idle');
+        widget.appState.showToast('No audio was captured. Please try again.');
+        return;
+      }
 
-    widget.appState.submitContribution(
+      setState(() {
+        _recordedAudio = pcm16ToWav(pcmBytes);
+        _micState = 'recorded';
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() => _micState = 'idle');
+      widget.appState.showToast(
+        'Could not finish recording: ${error.message ?? error.code}',
+      );
+    } on MissingPluginException {
+      if (!mounted) return;
+      setState(() => _micState = 'idle');
+      widget.appState.showToast(
+        'Audio recording is unavailable on this device.',
+      );
+    } on ArgumentError catch (error) {
+      if (!mounted) return;
+      setState(() => _micState = 'idle');
+      widget.appState.showToast('Invalid audio recording: ${error.message}');
+    }
+  }
+
+  Future<void> _togglePreview() async {
+    final audio = _recordedAudio;
+    if (audio == null) return;
+
+    try {
+      if (_previewPlayer.state == PlayerState.playing) {
+        await _previewPlayer.stop();
+      } else {
+        await _previewPlayer.play(BytesSource(audio));
+      }
+      if (mounted) setState(() {});
+    } on PlatformException catch (error) {
+      widget.appState.showToast(
+        'Could not play recording: ${error.message ?? error.code}',
+      );
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_isFormReady || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+
+    final submitted = await widget.appState.submitContribution(
       subanen: _subanenController.text,
       filipino: _filipinoController.text,
       english: _englishController.text,
       example: _exampleController.text,
-      hasAudio: _micState == 'recorded',
+      audioBytes: _recordedAudio,
+      audioDurationSeconds: _recordSeconds,
     );
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    if (!submitted) return;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(24),
-              topRight: Radius.circular(24),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Container(
                 decoration: const BoxDecoration(
-                  color: AppColors.lightForest,
-                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(24),
+                    topRight: Radius.circular(24),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.check,
-                  color: AppColors.verifiedGreen,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Submitted for review',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Thank you. Subanen speakers will review your entry before it is published as “Verified”.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 1.5,
-                  color: AppColors.textBody,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _goBack();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: const BoxDecoration(
+                        color: AppColors.lightForest,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        color: AppColors.verifiedGreen,
+                        size: 28,
+                      ),
                     ),
-                    elevation: 0,
-                  ),
-                  child: const Text(
-                    'Back to home',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                  ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Submitted for review',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Thank you. Subanen speakers will review your entry before it is published as “Verified”.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.5,
+                        color: AppColors.textBody,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _goBack();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryGreen,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: const Text(
+                          'Back to home',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        setState(() {
+                          _subanenController.clear();
+                          _filipinoController.clear();
+                          _englishController.clear();
+                          _exampleController.clear();
+                          _micState = 'idle';
+                          _recordSeconds = 0;
+                          _recordedAudio = null;
+                          _consent = false;
+                        });
+                      },
+                      child: const Text(
+                        'Add another entry',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _subanenController.clear();
-                    _filipinoController.clear();
-                    _englishController.clear();
-                    _exampleController.clear();
-                    _micState = 'idle';
-                    _consent = false;
-                  });
-                },
-                child: const Text(
-                  'Add another entry',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryGreen,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -231,29 +367,38 @@ class _ContributeScreenState extends State<ContributeScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                    icon: const Icon(
+                      Icons.arrow_back,
+                      color: AppColors.textPrimary,
+                    ),
                     onPressed: _goBack,
                   ),
                   const SizedBox(width: 4),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Contribute an entry',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          'Contribute an entry',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Step 1 of 2 • Entry details',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textMuted,
+                        Text(
+                          'Step 1 of 2 • Entry details',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -284,25 +429,35 @@ class _ContributeScreenState extends State<ContributeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Subanen word or phrase
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text(
                           'Subanen word or phrase *',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                        TextButton.icon(
-                          onPressed: _subanenController.text.trim().isEmpty || _isAiFilling
-                              ? null
-                              : _autoFillWithAi,
-                          icon: _isAiFilling
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.auto_awesome, size: 16),
-                          label: const Text('AI Auto-fill'),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed:
+                                _subanenController.text.trim().isEmpty ||
+                                    _isAiFilling
+                                ? null
+                                : _autoFillWithAi,
+                            icon: _isAiFilling
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.auto_awesome, size: 16),
+                            label: const Text('AI Auto-fill'),
+                          ),
                         ),
                       ],
                     ),
@@ -319,7 +474,10 @@ class _ContributeScreenState extends State<ContributeScreen> {
                     // Filipino translation
                     const Text(
                       'Filipino translation *',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -334,7 +492,10 @@ class _ContributeScreenState extends State<ContributeScreen> {
                     // English translation
                     const Text(
                       'English translation *',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -349,7 +510,10 @@ class _ContributeScreenState extends State<ContributeScreen> {
                     // Example sentence
                     const Text(
                       'Example sentence',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -364,15 +528,24 @@ class _ContributeScreenState extends State<ContributeScreen> {
                     // Record pronunciation section
                     const Text(
                       'Record pronunciation',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.borderLight, width: 1.5),
+                        border: Border.all(
+                          color: AppColors.borderLight,
+                          width: 1.5,
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -389,7 +562,9 @@ class _ContributeScreenState extends State<ContributeScreen> {
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                _micState == 'recording' ? Icons.stop : Icons.mic,
+                                _micState == 'recording'
+                                    ? Icons.stop
+                                    : Icons.mic,
                                 color: Colors.white,
                                 size: 24,
                               ),
@@ -401,18 +576,32 @@ class _ContributeScreenState extends State<ContributeScreen> {
                               _micState == 'idle'
                                   ? 'Tap the mic and say the word'
                                   : _micState == 'recording'
-                                      ? 'Recording… tap to stop'
-                                      : 'Clip recorded. Tap to re-record',
+                                  ? 'Recording… tap to stop'
+                                  : 'Recorded. Tap mic to redo',
                               style: const TextStyle(
                                 fontSize: 14,
                                 color: AppColors.textBody,
                               ),
                             ),
                           ),
+                          if (_recordedAudio != null)
+                            IconButton(
+                              onPressed: _togglePreview,
+                              tooltip:
+                                  _previewPlayer.state == PlayerState.playing
+                                  ? 'Stop preview'
+                                  : 'Play preview',
+                              icon: Icon(
+                                _previewPlayer.state == PlayerState.playing
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.play_circle_outline,
+                                color: AppColors.deepTerracotta,
+                              ),
+                            ),
                           Text(
                             _micState == 'idle'
                                 ? '0:00'
-                                : '0:0${_recordSeconds > 9 ? _recordSeconds : '0$_recordSeconds'.substring('0$_recordSeconds'.length - 2)}',
+                                : '0:${_recordSeconds.toString().padLeft(2, '0')}',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -465,25 +654,37 @@ class _ContributeScreenState extends State<ContributeScreen> {
                     SizedBox(
                       height: 52,
                       child: ElevatedButton(
-                        onPressed: _isFormReady ? _submit : null,
+                        onPressed: _isFormReady && !_isSubmitting
+                            ? _submit
+                            : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _isFormReady
                               ? AppColors.primaryGreen
                               : AppColors.borderLight,
-                          foregroundColor:
-                              _isFormReady ? Colors.white : AppColors.textMuted,
+                          foregroundColor: _isFormReady
+                              ? Colors.white
+                              : AppColors.textMuted,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(999),
                           ),
                           elevation: 0,
                         ),
-                        child: const Text(
-                          'Submit for review',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Submit for Review',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       ),
                     ),
                   ],
@@ -496,4 +697,3 @@ class _ContributeScreenState extends State<ContributeScreen> {
     );
   }
 }
-

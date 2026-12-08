@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/smooth_transitions.dart';
@@ -56,6 +57,10 @@ class _AdminAddWordScreenState extends State<AdminAddWordScreen> {
     setState(() => _isAiLoading = true);
     final ai = await widget.appState.searchWithAi(word);
     if (!mounted) return;
+    if (ai == null) {
+      setState(() => _isAiLoading = false);
+      return;
+    }
     setState(() {
       _isAiLoading = false;
       if (_englishController.text.trim().isEmpty) {
@@ -78,9 +83,9 @@ class _AdminAddWordScreenState extends State<AdminAddWordScreen> {
     widget.appState.showToast('Gemini AI pre-filled word details.');
   }
 
-  void _publishWord() {
+  Future<void> _publishWord() async {
     if (!_isReady) return;
-    widget.appState.adminAddVerifiedWord(
+    final published = await widget.appState.adminAddVerifiedWord(
       subanen: _subanenController.text,
       english: _englishController.text,
       filipino: _filipinoController.text,
@@ -89,7 +94,7 @@ class _AdminAddWordScreenState extends State<AdminAddWordScreen> {
       exampleSubanen: _exampleController.text,
       culturalNote: _noteController.text,
     );
-    Navigator.pop(context);
+    if (mounted && published) Navigator.pop(context);
   }
 
   @override
@@ -174,7 +179,9 @@ class _AdminAddWordScreenState extends State<AdminAddWordScreen> {
                                 ),
                               ),
                               TextButton.icon(
-                                onPressed: _isAiLoading ? null : _autoFillWithAi,
+                                onPressed: _isAiLoading
+                                    ? null
+                                    : _autoFillWithAi,
                                 icon: _isAiLoading
                                     ? const SizedBox(
                                         width: 14,
@@ -324,7 +331,10 @@ class _AdminAddWordScreenState extends State<AdminAddWordScreen> {
                             height: 52,
                             child: ElevatedButton.icon(
                               onPressed: _isReady ? _publishWord : null,
-                              icon: const Icon(Icons.verified_rounded, size: 19),
+                              icon: const Icon(
+                                Icons.verified_rounded,
+                                size: 19,
+                              ),
                               label: const Text(
                                 'Publish Verified Word',
                                 style: TextStyle(

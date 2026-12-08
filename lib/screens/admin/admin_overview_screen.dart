@@ -1,11 +1,17 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+
+import '../../models/admin_audit_record.dart';
+import '../../models/lexicon_entry.dart';
 import '../../services/firebase_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/subalingua_logo.dart';
-import '../../data/sample_data.dart';
+import '../../data/dictionary_loader.dart';
+import '../../models/user_profile.dart';
 import '../reviewer/reviewer_screen.dart';
 import 'admin_add_word_screen.dart';
+import 'admin_dictionary_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_recordings_screen.dart';
 import 'admin_audit_screen.dart';
@@ -20,16 +26,141 @@ class AdminOverviewScreen extends StatefulWidget {
 }
 
 class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
-  final List<Map<String, dynamic>> _weeksData = [
-    {'label': 'W1', 'submitted': 0.35, 'verified': 0.25},
-    {'label': 'W2', 'submitted': 0.45, 'verified': 0.35},
-    {'label': 'W3', 'submitted': 0.40, 'verified': 0.38},
-    {'label': 'W4', 'submitted': 0.55, 'verified': 0.45},
-    {'label': 'W5', 'submitted': 0.65, 'verified': 0.55},
-    {'label': 'W6', 'submitted': 0.75, 'verified': 0.60},
-    {'label': 'W7', 'submitted': 0.85, 'verified': 0.70},
-    {'label': 'W8', 'submitted': 0.95, 'verified': 0.82},
-  ];
+  bool _isUploadingDictionary = false;
+  int _uploadedDictionaryEntries = 0;
+  int _dictionaryEntryCount = 0;
+  List<LexiconEntry> _communityEntries = const [];
+  List<AdminAuditRecord> _recentAuditRecords = const [];
+  bool _isLoadingActivity = true;
+  String? _activityError;
+  String? _auditError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdminActivity();
+  }
+
+  Future<void> _loadAdminActivity() async {
+    setState(() {
+      _isLoadingActivity = true;
+      _activityError = null;
+      _auditError = null;
+    });
+    try {
+      final entries = await FirebaseService.fetchCommunityEntries();
+      if (!mounted) return;
+      setState(() => _communityEntries = entries);
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _activityError =
+            error.message ?? 'Could not load community submissions.',
+      );
+    }
+
+    try {
+      final records = await FirebaseService.fetchAdminAuditLog(limit: 3);
+      if (!mounted) return;
+      setState(() => _recentAuditRecords = records);
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _auditError = error.message ?? 'Could not load admin activity.',
+      );
+    }
+    if (mounted) setState(() => _isLoadingActivity = false);
+  }
+
+  List<_WeekActivity> _weeklyActivity() {
+    final today = DateTime.now();
+    final currentWeekStart = DateTime(
+      today.year,
+      today.month,
+      today.day,
+    ).subtract(Duration(days: today.weekday - 1));
+    final firstWeekStart = currentWeekStart.subtract(
+      const Duration(days: 7 * 7),
+    );
+    return List.generate(8, (index) {
+      final start = firstWeekStart.add(Duration(days: index * 7));
+      final end = start.add(const Duration(days: 7));
+      final entries = _communityEntries.where(
+        (entry) =>
+            !entry.submittedAt.isBefore(start) &&
+            entry.submittedAt.isBefore(end),
+      );
+      return _WeekActivity(
+        label: 'W${index + 1}',
+        submitted: entries.length,
+        verified: entries
+            .where((entry) => entry.status == EntryStatus.verified)
+            .length,
+      );
+    });
+  }
+
+  String _formatAuditDate(DateTime? date) {
+    if (date == null) return 'Time unavailable';
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day $hour:$minute';
+  }
+
+  Future<void> _uploadBundledDictionary() async {
+    if (_isUploadingDictionary) return;
+    setState(() => _isUploadingDictionary = true);
+    try {
+      final entries = await DictionaryLoader.loadEntries();
+      if (!mounted) return;
+      final shouldUpload = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Upload dictionary to Firebase?'),
+          content: Text(
+            'This will write ${entries.length} bundled dictionary words to '
+            'Firestore. Existing records with the same IDs will be updated.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Upload'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || shouldUpload != true) return;
+
+      setState(() {
+        _dictionaryEntryCount = entries.length;
+        _uploadedDictionaryEntries = 0;
+      });
+      final uploaded = await widget.appState.uploadDictionaryToFirebase(
+        entries,
+        onProgress: (completed, total) {
+          if (!mounted) return;
+          setState(() {
+            _uploadedDictionaryEntries = completed;
+            _dictionaryEntryCount = total;
+          });
+        },
+      );
+      if (mounted && uploaded != null) {
+        widget.appState.showToast(
+          'Uploaded $uploaded dictionary words to Firebase.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingDictionary = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +173,17 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             const SubaLinguaLogo(size: 32),
             const SizedBox(width: 10),
-            const Text(
-              'Admin Console',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            const Expanded(
+              child: Text(
+                'Admin Console',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -57,6 +193,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             icon: const Icon(Icons.cloud_sync_outlined),
             onPressed: () async {
               await state.syncCommunityFromFirebase();
+              await _loadAdminActivity();
               state.showToast('Synced community data with Firebase.');
             },
           ),
@@ -137,6 +274,47 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                   ),
                 ],
               ),
+              if (state.currentUser.role == UserRole.admin) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AdminDictionaryScreen(appState: state),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.manage_search_outlined),
+                  label: const Text('Manage approved words'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isUploadingDictionary
+                      ? null
+                      : _uploadBundledDictionary,
+                  icon: _isUploadingDictionary
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_upload_outlined),
+                  label: Text(
+                    _isUploadingDictionary
+                        ? 'Uploading $_uploadedDictionaryEntries/$_dictionaryEntryCount words'
+                        : 'Upload bundled dictionary to Firebase',
+                  ),
+                ),
+                if (_isUploadingDictionary) ...[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: _dictionaryEntryCount == 0
+                        ? null
+                        : _uploadedDictionaryEntries / _dictionaryEntryCount,
+                  ),
+                ],
+              ],
               const SizedBox(height: 14),
 
               // 5 Overview Stat Cards
@@ -144,9 +322,29 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  _buildStatTile('Dictionary', '${state.lexicon.length}', AppColors.textPrimary),
-                  _buildStatTile('Verified posts', '${state.communityPosts.length}', AppColors.verifiedGreen),
-                  _buildStatTile('Pending review', '${state.pendingCount}', AppColors.terracotta),
+                  _buildStatTile(
+                    'Dictionary',
+                    '${state.lexicon.length}',
+                    AppColors.textPrimary,
+                  ),
+                  _buildStatTile(
+                    'Verified posts',
+                    _isLoadingActivity
+                        ? '…'
+                        : _activityError != null
+                        ? '—'
+                        : '${_communityEntries.where((entry) => entry.status == EntryStatus.verified).length}',
+                    AppColors.verifiedGreen,
+                  ),
+                  _buildStatTile(
+                    'Pending review',
+                    _isLoadingActivity
+                        ? '…'
+                        : _activityError != null
+                        ? '—'
+                        : '${_communityEntries.where((entry) => entry.status == EntryStatus.pending).length}',
+                    AppColors.terracotta,
+                  ),
                   _buildStatTile(
                     'Firebase',
                     FirebaseService.isAvailable ? 'Synced' : 'Local',
@@ -156,97 +354,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Weekly Submissions Bar Chart Card
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderLight, width: 1.5),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Submissions per week',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            Container(width: 12, height: 12, color: const Color(0xFFA9CDB8)),
-                            const SizedBox(width: 4),
-                            const Text('Submitted', style: TextStyle(fontSize: 12)),
-                            const SizedBox(width: 10),
-                            Container(width: 12, height: 12, color: AppColors.primaryGreen),
-                            const SizedBox(width: 4),
-                            const Text('Verified', style: TextStyle(fontSize: 12)),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Chart visual
-                    SizedBox(
-                      height: 160,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: _weeksData.map((w) {
-                          final subH = (w['submitted'] as double) * 130;
-                          final verH = (w['verified'] as double) * 130;
-
-                          return Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Container(
-                                      width: 10,
-                                      height: subH,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFA9CDB8),
-                                        borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Container(
-                                      width: 10,
-                                      height: verH,
-                                      decoration: const BoxDecoration(
-                                        color: AppColors.primaryGreen,
-                                        borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  w['label'] as String,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textMuted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildWeeklyChart(),
               const SizedBox(height: 16),
 
               // Role Permissions Table Card
@@ -277,48 +385,222 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                         dataRowMinHeight: 38,
                         dataRowMaxHeight: 38,
                         columns: const [
-                          DataColumn(label: Text('Permission', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Learner', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Contrib.', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Reviewer', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Admin', style: TextStyle(fontWeight: FontWeight.w700))),
+                          DataColumn(
+                            label: Text(
+                              'Permission',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Learner',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Contrib.',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Reviewer',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Admin',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ],
                         rows: const [
-                          DataRow(cells: [
-                            DataCell(Text('Search & translate')),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Contribute entries')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Record audio')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Verify entries')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Manage users & consent')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Search & translate')),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Contribute entries')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Record audio')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Verify entries')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Manage users & consent')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -338,8 +620,11 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text(
                           'Recent activity audit',
@@ -354,7 +639,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => AdminAuditScreen(appState: state),
+                                builder: (context) => const AdminAuditScreen(),
                               ),
                             );
                           },
@@ -363,51 +648,219 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    ...SampleData.adminAuditLog.take(3).map((log) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.primaryGreen,
+                    if (_isLoadingActivity)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_auditError != null)
+                      Text(
+                        'Could not load recent activity: $_auditError',
+                        style: const TextStyle(color: AppColors.textMuted),
+                      )
+                    else if (_recentAuditRecords.isEmpty)
+                      const Text(
+                        'No admin activity has been recorded yet.',
+                        style: TextStyle(color: AppColors.textMuted),
+                      )
+                    else
+                      ..._recentAuditRecords.map((record) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.primaryGreen,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${log['action']}: ${log['item']}',
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${record.action}: ${record.item}',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    'By ${log['user']} • ${log['time']}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textMuted,
+                                    Text(
+                                      'By ${record.adminEmail} • '
+                                      '${_formatAuditDate(record.createdAt)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                            ],
+                          ),
+                        );
+                      }),
                   ],
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildWeeklyChart() {
+    final weeks = _weeklyActivity();
+    final maxSubmitted = weeks.fold<int>(
+      0,
+      (maximum, week) => week.submitted > maximum ? week.submitted : maximum,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderLight, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'Submissions per week',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    color: const Color(0xFFA9CDB8),
+                  ),
+                  const SizedBox(width: 4),
+                  const Text('Submitted', style: TextStyle(fontSize: 12)),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    color: AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 4),
+                  const Text('Verified', style: TextStyle(fontSize: 12)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Based on the latest 500 community entries available.',
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 20),
+          if (_isLoadingActivity)
+            const SizedBox(
+              height: 160,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_activityError != null)
+            SizedBox(
+              height: 160,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Could not load submissions: $_activityError',
+                      textAlign: TextAlign.center,
+                    ),
+                    TextButton(
+                      onPressed: _loadAdminActivity,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_communityEntries.isEmpty)
+            const SizedBox(
+              height: 160,
+              child: Center(child: Text('No community submissions yet.')),
+            )
+          else
+            SizedBox(
+              height: 160,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: weeks.map((week) {
+                  final submittedHeight = maxSubmitted == 0
+                      ? 0.0
+                      : week.submitted / maxSubmitted * 130;
+                  final verifiedHeight = maxSubmitted == 0
+                      ? 0.0
+                      : week.verified / maxSubmitted * 130;
+                  return Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Container(
+                              width: 10,
+                              height: submittedHeight,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFA9CDB8),
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(3),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Container(
+                              width: 10,
+                              height: verifiedHeight,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryGreen,
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(3),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          week.label,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -424,11 +877,18 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: color),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -476,13 +936,22 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             ),
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
-              leading: const Icon(Icons.dashboard_outlined, color: Colors.white),
-              title: const Text('Overview', style: TextStyle(color: Colors.white)),
+              leading: const Icon(
+                Icons.dashboard_outlined,
+                color: Colors.white,
+              ),
+              title: const Text(
+                'Overview',
+                style: TextStyle(color: Colors.white),
+              ),
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
               leading: const Icon(Icons.people_outline, color: Colors.white70),
-              title: const Text('Users & roles', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Users & roles',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
@@ -494,27 +963,36 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.mic_none_outlined, color: Colors.white70),
-              title: const Text('Recordings & consent', style: TextStyle(color: Colors.white70)),
+              leading: const Icon(
+                Icons.mic_none_outlined,
+                color: Colors.white70,
+              ),
+              title: const Text(
+                'Recordings & consent',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => AdminRecordingsScreen(appState: state),
+                    builder: (context) => const AdminRecordingsScreen(),
                   ),
                 );
               },
             ),
             ListTile(
               leading: const Icon(Icons.history, color: Colors.white70),
-              title: const Text('Audit log', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Audit log',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => AdminAuditScreen(appState: state),
+                    builder: (context) => const AdminAuditScreen(),
                   ),
                 );
               },
@@ -523,9 +1001,13 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
               leading: const Icon(Icons.logout, color: Colors.white70),
-              title: const Text('Sign out', style: TextStyle(color: Colors.white70)),
-              onTap: () {
-                state.signOut();
+              title: const Text(
+                'Sign out',
+                style: TextStyle(color: Colors.white70),
+              ),
+              onTap: () async {
+                await state.signOut();
+                if (!mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
                   context,
                   '/signin',
@@ -538,4 +1020,16 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       ),
     );
   }
+}
+
+class _WeekActivity {
+  final String label;
+  final int submitted;
+  final int verified;
+
+  const _WeekActivity({
+    required this.label,
+    required this.submitted,
+    required this.verified,
+  });
 }

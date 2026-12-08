@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 
 class LanguageGuideScreen extends StatelessWidget {
@@ -63,32 +64,28 @@ class LanguageGuideScreen extends StatelessWidget {
                       title: 'Central Subanen (syb)',
                       icon: Icons.public_rounded,
                       color: AppColors.pastelLavenderCard,
-                      body:
-                          'Central Subanen is spoken in the Zamboanga Peninsula of Mindanao, Philippines. This app uses the SIL Philippines Central Subanen Dictionary (philippines.sil.org/resources/works_in_progress/syb and sil-philippines-languages.org/prog/syb/) as its primary lexical source.',
+                      body: 'Central Subanen is spoken in the Zamboanga Peninsula of Mindanao, Philippines. This app uses the SIL Philippines Central Subanen Dictionary (philippines.sil.org/resources/works_in_progress/syb and sil-philippines-languages.org/prog/syb/) as its primary lexical source.',
                     ),
                     const SizedBox(height: 12),
                     _GuideCard(
                       title: 'Pronunciation Basics',
                       icon: Icons.record_voice_over_rounded,
                       color: AppColors.pastelMintCard,
-                      body:
-                          'Vowels (a, e, i, o, u) are pronounced clearly and consistently. The letter "e" often represents a mid-central schwa sound, while "ng" is a single nasal consonant as in "sing".',
+                      body: 'Vowels (a, e, i, o, u) are pronounced clearly and consistently. The letter "e" often represents a mid-central schwa sound, while "ng" is a single nasal consonant as in "sing".',
                     ),
                     const SizedBox(height: 12),
                     _GuideCard(
                       title: 'Dictionary & Tagalog Search',
                       icon: Icons.search_rounded,
                       color: AppColors.pastelAmberCard,
-                      body:
-                          'You can search the dictionary using Subanen headwords, English definitions, or common Tagalog terms. Tagalog queries automatically expand to matching English definitions to find the Subanen word.',
+                      body: 'You can search the dictionary using Subanen headwords, English definitions, or common Tagalog terms. Tagalog queries automatically expand to matching English definitions to find the Subanen word.',
                     ),
                     const SizedBox(height: 12),
                     _GuideCard(
                       title: 'Community Verification',
                       icon: Icons.verified_user_rounded,
                       color: AppColors.pastelPinkCard,
-                      body:
-                          'Community members can submit new words with Tagalog and English definitions. Admins and speaker-reviewers verify every entry before it appears in the Community Hub.',
+                      body: 'Community members can submit new words with Tagalog and English definitions. Admins verify every entry before it appears in the Community Hub.',
                     ),
                   ],
                 ),
@@ -131,10 +128,7 @@ class _GuideCard extends StatelessWidget {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                 child: Icon(icon, color: AppColors.darkInk, size: 20),
               ),
               const SizedBox(width: 12),

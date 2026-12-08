@@ -1,14 +1,6 @@
-enum EntryStatus {
-  verified,
-  pending,
-  rejected,
-}
+enum EntryStatus { verified, pending, rejected }
 
-enum EntryType {
-  word,
-  phrase,
-  aiSuggestion,
-}
+enum EntryType { word, phrase, aiSuggestion }
 
 class LexiconEntry {
   final String id;
@@ -26,8 +18,16 @@ class LexiconEntry {
   String related;
   bool isVerified;
   bool isAiSuggestion;
+  bool isCorrectionSuggestion;
+  String? sourceCollection;
+  String? correctionTargetId;
+  String? correctionTargetCollection;
+  String? originalFilipino;
+  String? originalEnglish;
   bool hasAudio;
   int audioDurationSeconds;
+  String? audioId;
+  String? ownerUid;
   String category;
   String submittedBy;
   DateTime submittedAt;
@@ -52,8 +52,16 @@ class LexiconEntry {
     this.related = '',
     this.isVerified = true,
     this.isAiSuggestion = false,
+    this.isCorrectionSuggestion = false,
+    this.sourceCollection,
+    this.correctionTargetId,
+    this.correctionTargetCollection,
+    this.originalFilipino,
+    this.originalEnglish,
     this.hasAudio = true,
     this.audioDurationSeconds = 2,
+    this.audioId,
+    this.ownerUid,
     this.category = 'General',
     this.submittedBy = 'Elder Bae / Contributor',
     DateTime? submittedAt,
@@ -64,8 +72,10 @@ class LexiconEntry {
   }) : submittedAt = submittedAt ?? DateTime.now();
 
   String get typeLabel {
+    if (isCorrectionSuggestion) return 'Correction';
     if (isAiSuggestion) return 'AI Suggestion';
-    if (partOfSpeech.toLowerCase().contains('phrase') || subanen.contains(' ')) {
+    if (partOfSpeech.toLowerCase().contains('phrase') ||
+        subanen.contains(' ')) {
       return 'Phrase';
     }
     return 'Word';
@@ -95,8 +105,16 @@ class LexiconEntry {
     String? related,
     bool? isVerified,
     bool? isAiSuggestion,
+    bool? isCorrectionSuggestion,
+    String? sourceCollection,
+    String? correctionTargetId,
+    String? correctionTargetCollection,
+    String? originalFilipino,
+    String? originalEnglish,
     bool? hasAudio,
     int? audioDurationSeconds,
+    String? audioId,
+    String? ownerUid,
     String? category,
     String? submittedBy,
     DateTime? submittedAt,
@@ -121,8 +139,18 @@ class LexiconEntry {
       related: related ?? this.related,
       isVerified: isVerified ?? this.isVerified,
       isAiSuggestion: isAiSuggestion ?? this.isAiSuggestion,
+      isCorrectionSuggestion:
+          isCorrectionSuggestion ?? this.isCorrectionSuggestion,
+      sourceCollection: sourceCollection ?? this.sourceCollection,
+      correctionTargetId: correctionTargetId ?? this.correctionTargetId,
+      correctionTargetCollection:
+          correctionTargetCollection ?? this.correctionTargetCollection,
+      originalFilipino: originalFilipino ?? this.originalFilipino,
+      originalEnglish: originalEnglish ?? this.originalEnglish,
       hasAudio: hasAudio ?? this.hasAudio,
       audioDurationSeconds: audioDurationSeconds ?? this.audioDurationSeconds,
+      audioId: audioId ?? this.audioId,
+      ownerUid: ownerUid ?? this.ownerUid,
       category: category ?? this.category,
       submittedBy: submittedBy ?? this.submittedBy,
       submittedAt: submittedAt ?? this.submittedAt,
@@ -133,4 +161,3 @@ class LexiconEntry {
     );
   }
 }
-

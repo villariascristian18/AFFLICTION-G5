@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../../models/lexicon_entry.dart';
+import '../../models/user_profile.dart';
+import '../../services/firebase_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/subalingua_logo.dart';
 import '../../widgets/audio_player_widget.dart';
 import '../../widgets/status_pill.dart';
 import 'reviewer_approved_screen.dart';
@@ -27,12 +31,44 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
   bool _isEditingTranslations = false;
   bool _isAiChecking = false;
 
+  Future<void> _deleteUserPost(LexiconEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete community post?'),
+        content: Text(
+          'Delete “${entry.subanen}” and its recorded audio from Firebase? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await widget.appState.deleteCommunityPost(entry.id);
+    if (!mounted || !deleted) return;
+    if (_selectedEntry?.id == entry.id) {
+      setState(() => _selectedEntry = null);
+    }
+  }
+
   Future<void> _aiCheckCurrentEntry() async {
     final entry = _selectedEntry;
     if (entry == null || _isAiChecking) return;
     setState(() => _isAiChecking = true);
     final aiEntry = await widget.appState.searchWithAi(entry.subanen);
     if (!mounted) return;
+    if (aiEntry == null) {
+      setState(() => _isAiChecking = false);
+      return;
+    }
     setState(() {
       _isAiChecking = false;
       _isEditingTranslations = true;
@@ -74,14 +110,15 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
     });
   }
 
-  void _approveCurrentEntry() {
+  Future<void> _approveCurrentEntry() async {
     if (_selectedEntry == null) return;
-    widget.appState.approveEntry(
+    final approved = await widget.appState.approveEntry(
       _selectedEntry!.id,
       filipino: _filipinoEditController.text.trim(),
       english: _englishEditController.text.trim(),
       notes: _notesController.text.trim(),
     );
+    if (!mounted || !approved) return;
 
     setState(() {
       if (widget.appState.pendingReviewQueue.isNotEmpty) {
@@ -92,14 +129,15 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
     });
   }
 
-  void _rejectCurrentEntry() {
+  Future<void> _rejectCurrentEntry() async {
     if (_selectedEntry == null) return;
-    widget.appState.rejectEntry(
+    final rejected = await widget.appState.rejectEntry(
       _selectedEntry!.id,
       _notesController.text.trim().isEmpty
           ? 'Needs clarification from native speaker'
           : _notesController.text.trim(),
     );
+    if (!mounted || !rejected) return;
 
     setState(() {
       if (widget.appState.pendingReviewQueue.isNotEmpty) {
@@ -113,16 +151,23 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final queue = state.pendingReviewQueue.where((e) {
-      if (_selectedTab == 'AI Suggestions') return e.isAiSuggestion;
-      if (_selectedTab == 'Words') return !e.subanen.contains(' ') && !e.isAiSuggestion;
-      if (_selectedTab == 'Phrases') return e.subanen.contains(' ') && !e.isAiSuggestion;
-      return true;
-    }).where((e) {
-      if (_searchQuery.isEmpty) return true;
-      return e.subanen.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          e.submittedBy.toLowerCase().contains(_searchQuery.toLowerCase());
-    }).toList();
+    final queue = state.pendingReviewQueue
+        .where((e) {
+          if (_selectedTab == 'AI Suggestions') return e.isAiSuggestion;
+          if (_selectedTab == 'Words') {
+            return !e.subanen.contains(' ') && !e.isAiSuggestion;
+          }
+          if (_selectedTab == 'Phrases') {
+            return e.subanen.contains(' ') && !e.isAiSuggestion;
+          }
+          return true;
+        })
+        .where((e) {
+          if (_searchQuery.isEmpty) return true;
+          return e.subanen.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+              e.submittedBy.toLowerCase().contains(_searchQuery.toLowerCase());
+        })
+        .toList();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -131,28 +176,17 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: AppColors.terracotta,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                'S',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
-              ),
-            ),
+            const SubaLinguaLogo(size: 32),
             const SizedBox(width: 10),
-            const Text(
-              'Reviewer Queue',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            const Expanded(
+              child: Text(
+                'Reviewer Queue',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -194,12 +228,16 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                         decoration: InputDecoration(
                           hintText: 'Search entries or contributors',
                           prefixIcon: const Icon(Icons.search, size: 20),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                          ),
                           filled: true,
                           fillColor: Colors.white,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: AppColors.borderMedium),
+                            borderSide: const BorderSide(
+                              color: AppColors.borderMedium,
+                            ),
                           ),
                         ),
                       ),
@@ -238,12 +276,9 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: [
-                    'All',
-                    'Words',
-                    'Phrases',
-                    'AI Suggestions',
-                  ].map((tab) {
+                  children: ['All', 'Words', 'Phrases', 'AI Suggestions'].map((
+                    tab,
+                  ) {
                     final isSelected = tab == _selectedTab;
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
@@ -260,7 +295,9 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                         selectedColor: AppColors.primaryGreen,
                         backgroundColor: Colors.white,
                         labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : AppColors.textPrimary,
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.textPrimary,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
@@ -302,8 +339,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: queue.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(color: AppColors.borderSubtle, height: 1),
+                        separatorBuilder: (_, _) => const Divider(
+                          color: AppColors.borderSubtle,
+                          height: 1,
+                        ),
                         itemBuilder: (context, index) {
                           final item = queue[index];
                           final isSelected = _selectedEntry?.id == item.id;
@@ -315,12 +354,15 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                                   ? AppColors.lightForest.withValues(alpha: 0.5)
                                   : Colors.transparent,
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 12),
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           item.subanen,
@@ -356,6 +398,17 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                                       color: AppColors.textMuted,
                                     ),
                                   ),
+                                  if (state.currentUser.role ==
+                                          UserRole.admin &&
+                                      !item.isCorrectionSuggestion)
+                                    IconButton(
+                                      tooltip: 'Delete community post',
+                                      onPressed: () => _deleteUserPost(item),
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        color: AppColors.alertRed,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -372,20 +425,75 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.borderLight, width: 1.5),
+                    border: Border.all(
+                      color: AppColors.borderLight,
+                      width: 1.5,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'REVIEWING ENTRY',
+                      Text(
+                        _selectedEntry!.isCorrectionSuggestion
+                            ? 'TRANSLATION CORRECTION'
+                            : 'REVIEWING ENTRY',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6,
-                          color: AppColors.deepTerracotta,
+                          color: _selectedEntry!.isCorrectionSuggestion
+                              ? AppColors.primaryPurple
+                              : AppColors.deepTerracotta,
                         ),
                       ),
+                      if (_selectedEntry!.isCorrectionSuggestion) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.lightForest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Current translation',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Filipino: ${_selectedEntry!.originalFilipino}',
+                                style: const TextStyle(
+                                  color: AppColors.textBody,
+                                ),
+                              ),
+                              Text(
+                                'English: ${_selectedEntry!.originalEnglish}',
+                                style: const TextStyle(
+                                  color: AppColors.textBody,
+                                ),
+                              ),
+                              if (_selectedEntry!.reviewerNotes?.isNotEmpty ==
+                                  true) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Contributor note: '
+                                  '${_selectedEntry!.reviewerNotes}',
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       const SizedBox(height: 4),
                       Text(
                         _selectedEntry!.subanen,
@@ -420,18 +528,25 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                         children: [
                           const Text(
                             'Filipino translation',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               TextButton.icon(
-                                onPressed: _isAiChecking ? null : _aiCheckCurrentEntry,
+                                onPressed: _isAiChecking
+                                    ? null
+                                    : _aiCheckCurrentEntry,
                                 icon: _isAiChecking
                                     ? const SizedBox(
                                         width: 12,
                                         height: 12,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       )
                                     : const Icon(Icons.auto_awesome, size: 15),
                                 label: const Text('AI Check'),
@@ -439,10 +554,13 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                               TextButton(
                                 onPressed: () {
                                   setState(() {
-                                    _isEditingTranslations = !_isEditingTranslations;
+                                    _isEditingTranslations =
+                                        !_isEditingTranslations;
                                   });
                                 },
-                                child: Text(_isEditingTranslations ? 'Done' : 'Edit'),
+                                child: Text(
+                                  _isEditingTranslations ? 'Done' : 'Edit',
+                                ),
                               ),
                             ],
                           ),
@@ -452,7 +570,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                         TextField(
                           controller: _filipinoEditController,
                           decoration: const InputDecoration(
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                           ),
                         )
                       else
@@ -472,14 +593,20 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                       // English Translation Field
                       const Text(
                         'English translation',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       if (_isEditingTranslations)
                         TextField(
                           controller: _englishEditController,
                           decoration: const InputDecoration(
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                           ),
                         )
                       else
@@ -499,12 +626,20 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                       // Audio Section
                       const Text(
                         'Audio recording',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       if (_selectedEntry!.hasAudio)
                         AudioPronunciationPlayer(
                           durationSeconds: _selectedEntry!.audioDurationSeconds,
+                          audioDataLoader: _selectedEntry!.audioId == null
+                              ? null
+                              : () => FirebaseService.fetchCommunityAudio(
+                                  _selectedEntry!.audioId!,
+                                ),
                         )
                       else
                         Container(
@@ -518,7 +653,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                           ),
                           child: const Text(
                             'No recording attached yet.',
-                            style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       const SizedBox(height: 16),
@@ -526,34 +664,54 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                       // Reviewer Notes
                       const Text(
                         'Reviewer notes',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       TextField(
                         controller: _notesController,
                         maxLines: 2,
                         decoration: const InputDecoration(
-                          hintText: 'Add a correction or comment (optional)',
+                          hintText: 'Add a correction or comment',
                         ),
                       ),
                       const SizedBox(height: 20),
 
                       // Action Buttons: Approve vs Reject
+                      if (widget.appState.currentUser.role != UserRole.admin)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Only admins can approve or reject '
+                            '${_selectedEntry!.isCorrectionSuggestion ? 'corrections' : 'community posts'}.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       Row(
                         children: [
                           Expanded(
                             child: SizedBox(
                               height: 48,
                               child: OutlinedButton(
-                                onPressed: _rejectCurrentEntry,
+                                onPressed:
+                                    widget.appState.currentUser.role ==
+                                        UserRole.admin
+                                    ? _rejectCurrentEntry
+                                    : null,
                                 style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: AppColors.alertRed),
+                                  side: const BorderSide(
+                                    color: AppColors.alertRed,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Reject entry',
+                                child: Text(
+                                  _selectedEntry!.isCorrectionSuggestion
+                                      ? 'Reject correction'
+                                      : 'Reject entry',
                                   style: TextStyle(
                                     color: AppColors.alertRed,
                                     fontWeight: FontWeight.w700,
@@ -567,7 +725,11 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                             child: SizedBox(
                               height: 48,
                               child: ElevatedButton(
-                                onPressed: _approveCurrentEntry,
+                                onPressed:
+                                    widget.appState.currentUser.role ==
+                                        UserRole.admin
+                                    ? _approveCurrentEntry
+                                    : null,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primaryGreen,
                                   foregroundColor: Colors.white,
@@ -576,8 +738,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                                   ),
                                   elevation: 0,
                                 ),
-                                child: const Text(
-                                  'Approve as Verified',
+                                child: Text(
+                                  _selectedEntry!.isCorrectionSuggestion
+                                      ? 'Apply correction'
+                                      : 'Approve as Verified',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14,
@@ -671,7 +835,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
               leading: const Icon(Icons.queue, color: Colors.white),
-              title: const Text('Review queue', style: TextStyle(color: Colors.white)),
+              title: const Text(
+                'Review queue',
+                style: TextStyle(color: Colors.white),
+              ),
               trailing: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -689,27 +856,38 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
-              leading: const Icon(Icons.check_circle_outline, color: Colors.white70),
-              title: const Text('Approved', style: TextStyle(color: Colors.white70)),
+              leading: const Icon(
+                Icons.check_circle_outline,
+                color: Colors.white70,
+              ),
+              title: const Text(
+                'Approved',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => ReviewerApprovedScreen(appState: state),
+                    builder: (context) =>
+                        ReviewerApprovedScreen(appState: state),
                   ),
                 );
               },
             ),
             ListTile(
               leading: const Icon(Icons.cancel_outlined, color: Colors.white70),
-              title: const Text('Rejected', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Rejected',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => ReviewerRejectedScreen(appState: state),
+                    builder: (context) =>
+                        ReviewerRejectedScreen(appState: state),
                   ),
                 );
               },
@@ -718,9 +896,13 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
               leading: const Icon(Icons.logout, color: Colors.white70),
-              title: const Text('Sign out', style: TextStyle(color: Colors.white70)),
-              onTap: () {
-                state.signOut();
+              title: const Text(
+                'Sign out',
+                style: TextStyle(color: Colors.white70),
+              ),
+              onTap: () async {
+                await state.signOut();
+                if (!mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
                   context,
                   '/signin',

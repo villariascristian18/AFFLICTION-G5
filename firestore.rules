@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsUser(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'admin@subanen.app';
+    }
+
+    function recreatesDeletedUser(userId) {
+      return ownsUser(userId)
+        && resource.data.accountStatus == 'deleted'
+        && request.resource.data.accountStatus == 'active'
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'learner'
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'role',
+          'accountStatus',
+          'provider',
+          'photoUrl',
+          'savedCount',
+          'entriesCount',
+          'verifiedCount',
+          'createdAt',
+          'lastLoginAt'
+        ]);
+    }
+
+    match /users/{userId} {
+      allow read: if ownsUser(userId) || isAdmin();
+      allow create: if isAdmin()
+        || (ownsUser(userId)
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.role in ['learner', 'contributor']
+          && request.resource.data.get('accountStatus', 'active') == 'active');
+      allow update: if isAdmin()
+        || recreatesDeletedUser(userId)
+        || (ownsUser(userId)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.get('accountStatus', 'active')
+            == resource.data.get('accountStatus', 'active')
+          && request.resource.data.get('accountStatusReason', '')
+            == resource.data.get('accountStatusReason', ''));
+      allow delete: if isAdmin();
+
+      match /private_settings/{settingId} {
+        allow read: if ownsUser(userId) && settingId == 'gemini_api_key';
+        allow create, update: if ownsUser(userId)
+          && settingId == 'gemini_api_key'
+          && request.resource.data.keys().hasOnly(['apiKey', 'updatedAt'])
+          && request.resource.data.apiKey is string
+          && request.resource.data.apiKey.size() <= 512;
+        allow delete: if ownsUser(userId) && settingId == 'gemini_api_key';
+      }
+
+      match /history/{historyId} {
+        allow read, create, update, delete: if ownsUser(userId);
+      }
+
+      match /saved_words/{wordId} {
+        allow read, create, update, delete: if ownsUser(userId);
+      }
+    }
+
+    match /admin_audit_log/{recordId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'action',
+          'item',
+          'targetId',
+          'adminUid',
+          'adminEmail',
+          'createdAt'
+        ])
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminEmail == request.auth.token.email
+        && request.resource.data.action is string
+        && request.resource.data.action.size() <= 120
+        && request.resource.data.item is string
+        && request.resource.data.item.size() <= 300
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() <= 200
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /dictionary_entries/{entryId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /dictionary_overrides/{entryId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.id == entryId
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'subanen',
+          'phonetic',
+          'filipino',
+          'english',
+          'partOfSpeech',
+          'meaning',
+          'dialect',
+          'related',
+          'category',
+          'source',
+          'isVerified',
+          'status',
+          'isDeleted',
+          'updatedAt'
+        ])
+        && request.resource.data.isDeleted is bool
+        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.isDeleted
+          || (request.resource.data.subanen is string
+            && request.resource.data.filipino is string
+            && request.resource.data.english is string));
+      allow delete: if isAdmin();
+    }
+
+    match /correction_suggestions/{suggestionId} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'targetId',
+          'targetCollection',
+          'subanen',
+          'partOfSpeech',
+          'originalFilipino',
+          'originalEnglish',
+          'proposedFilipino',
+          'proposedEnglish',
+          'notes',
+          'ownerUid',
+          'submittedBy',
+          'status',
+          'submittedAt'
+        ])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.targetCollection
+          in ['dictionary_entries', 'community_entries']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() <= 200
+        && request.resource.data.proposedFilipino is string
+        && request.resource.data.proposedEnglish is string
+        && request.resource.data.proposedFilipino.size() <= 2000
+        && request.resource.data.proposedEnglish.size() <= 2000
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time;
+      allow update: if isAdmin()
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'reviewerNotes',
+          'reviewedAt',
+          'reviewedBy'
+        ])
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.reviewedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /community_entries/{entryId} {
+      allow read: if isAdmin()
+        || (signedIn()
+          && (resource.data.status == 'verified'
+            || resource.data.ownerUid == request.auth.uid));
+      allow create: if isAdmin()
+        || (signedIn()
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.isVerified == false);
+      allow update, delete: if isAdmin();
+    }
+
+    match /community_audio/{entryId} {
+      allow read: if isAdmin()
+        || (signedIn()
+          && (resource.data.ownerUid == request.auth.uid
+            || get(/databases/$(database)/documents/community_entries/$(entryId)).data.status == 'verified'));
+      allow create: if isAdmin()
+        || (signedIn()
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.contentType == 'audio/wav'
+          && request.resource.data.audioData is bytes
+          && request.resource.data.audioData.size() <= 716800
+          && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.ownerUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.audioId == entryId
+          && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.status == 'pending');
+      allow update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../../models/lexicon_entry.dart';
+import '../../services/firebase_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/audio_player_widget.dart';
 import '../../widgets/status_pill.dart';
-import '../contribute/contribute_screen.dart';
+import 'correction_suggestion_screen.dart';
 
 class ResultVerifiedScreen extends StatefulWidget {
   final LexiconEntry entry;
@@ -81,7 +83,10 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.borderLight, width: 1.5),
+                        border: Border.all(
+                          color: AppColors.borderLight,
+                          width: 1.5,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,6 +130,11 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
                             const SizedBox(height: 14),
                             AudioPronunciationPlayer(
                               durationSeconds: entry.audioDurationSeconds,
+                              audioDataLoader: entry.audioId == null
+                                  ? null
+                                  : () => FirebaseService.fetchCommunityAudio(
+                                      entry.audioId!,
+                                    ),
                             ),
                           ],
 
@@ -139,7 +149,8 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
                               if (entry.filipino.isNotEmpty) ...[
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       const Text(
                                         'FILIPINO',
@@ -226,7 +237,10 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.borderLight, width: 1.5),
+                          border: Border.all(
+                            color: AppColors.borderLight,
+                            width: 1.5,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,9 +344,9 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => ContributeScreen(
+                              builder: (context) => CorrectionSuggestionScreen(
                                 appState: widget.appState,
-                                initialSubanen: entry.subanen,
+                                entry: entry,
                               ),
                             ),
                           );
@@ -394,4 +408,3 @@ class _ResultVerifiedScreenState extends State<ResultVerifiedScreen> {
     );
   }
 }
-

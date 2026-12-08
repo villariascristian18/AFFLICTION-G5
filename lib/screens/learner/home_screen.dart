@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/lexicon_entry.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -12,7 +13,6 @@ import 'language_guide_screen.dart';
 import 'learn_screen.dart';
 import 'notifications_screen.dart';
 import 'phrasebook_screen.dart';
-import 'result_ai_screen.dart';
 import 'result_verified_screen.dart';
 import 'settings_screen.dart';
 import 'translate_screen.dart';
@@ -128,17 +128,23 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openTranslator({String initialQuery = ''}) {
+  void _openTranslator({String initialQuery = '', bool autoAskAi = false}) {
     _syncHomeDirection();
-    Navigator.push(
+    final route = Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => TranslateScreen(
           appState: widget.appState,
           initialQuery: initialQuery,
+          autoAskAi: autoAskAi,
         ),
       ),
     );
+    if (autoAskAi) {
+      route.whenComplete(() {
+        if (mounted) setState(() => _isAiLoading = false);
+      });
+    }
   }
 
   void _showQuickMenu() {
@@ -166,57 +172,82 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 16),
                 ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: AppColors.primaryPurple),
+                  leading: const Icon(
+                    Icons.auto_awesome,
+                    color: AppColors.primaryPurple,
+                  ),
                   title: const Text('Welcome Tour'),
                   onTap: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const OnboardingScreen(),
+                      ),
                     );
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.school_rounded, color: AppColors.primaryPurple),
+                  leading: const Icon(
+                    Icons.school_rounded,
+                    color: AppColors.primaryPurple,
+                  ),
                   title: const Text('Flashcards & Quiz'),
                   onTap: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => LearnScreen(appState: state)),
+                      MaterialPageRoute(
+                        builder: (_) => LearnScreen(appState: state),
+                      ),
                     );
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.primaryPurple),
+                  leading: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: AppColors.primaryPurple,
+                  ),
                   title: const Text('Everyday Phrasebook'),
                   onTap: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => PhrasebookScreen(appState: state)),
+                      MaterialPageRoute(
+                        builder: (_) => PhrasebookScreen(appState: state),
+                      ),
                     );
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.public_rounded, color: AppColors.primaryPurple),
+                  leading: const Icon(
+                    Icons.public_rounded,
+                    color: AppColors.primaryPurple,
+                  ),
                   title: const Text('Subanen Language Guide'),
                   onTap: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const LanguageGuideScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const LanguageGuideScreen(),
+                      ),
                     );
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.settings_outlined, color: AppColors.primaryPurple),
+                  leading: const Icon(
+                    Icons.settings_outlined,
+                    color: AppColors.primaryPurple,
+                  ),
                   title: const Text('Settings'),
                   onTap: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => SettingsScreen(appState: state)),
+                      MaterialPageRoute(
+                        builder: (_) => SettingsScreen(appState: state),
+                      ),
                     );
                   },
                 ),
@@ -261,7 +292,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => NotificationsScreen(appState: state),
+                            builder: (_) =>
+                                NotificationsScreen(appState: state),
                           ),
                         );
                       },
@@ -302,13 +334,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                   borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.glassFill(context, opacity: 0.85),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: AppTheme.glassBorder(context),
-                      ),
+                      border: Border.all(color: AppTheme.glassBorder(context)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -354,7 +387,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           spreadRadius: 4,
                         ),
                         BoxShadow(
-                          color: const Color(0xFF475CE0).withValues(alpha: 0.28),
+                          color: const Color(0xFF475CE0)
+                              .withValues(alpha: 0.28),
                           blurRadius: 24,
                           offset: const Offset(0, 12),
                         ),
@@ -398,106 +432,108 @@ class _HomeScreenState extends State<HomeScreen> {
               delay: const Duration(milliseconds: 110),
               offsetY: 32,
               child: GlassCard(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              borderRadius: 24,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Source <-> Target Language Selector Row
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _LanguageChipSelector(
-                          label: _sourceLang,
-                          badge: _badgeFor(_sourceLang),
-                          badgeColor: _colorFor(_sourceLang),
-                          onTap: _cycleSourceLang,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _swapCardLanguages,
-                        icon: AnimatedRotation(
-                          turns: _swapTurns,
-                          duration: const Duration(milliseconds: 400),
-                          curve: Curves.easeOutBack,
-                          child: const Icon(
-                            Icons.swap_horiz_rounded,
-                            color: AppColors.primaryPurple,
-                            size: 22,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                borderRadius: 24,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Source <-> Target Language Selector Row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _LanguageChipSelector(
+                            label: _sourceLang,
+                            badge: _badgeFor(_sourceLang),
+                            badgeColor: _colorFor(_sourceLang),
+                            onTap: _cycleSourceLang,
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: _LanguageChipSelector(
-                          label: _targetLang,
-                          badge: _badgeFor(_targetLang),
-                          badgeColor: _colorFor(_targetLang),
-                          onTap: _cycleTargetLang,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(color: AppColors.borderSubtle, height: 18),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          maxLines: 3,
-                          minLines: 2,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: _executeSearch,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            color: AppColors.textPrimary,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'Write your translate here...',
-                            hintStyle: TextStyle(
-                              fontSize: 14,
-                              color: AppColors.textMuted,
+                        IconButton(
+                          onPressed: _swapCardLanguages,
+                          icon: AnimatedRotation(
+                            turns: _swapTurns,
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOutBack,
+                            child: const Icon(
+                              Icons.swap_horiz_rounded,
+                              color: AppColors.primaryPurple,
+                              size: 22,
                             ),
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            filled: false,
-                            contentPadding: EdgeInsets.zero,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () {
-                          final q = _searchController.text.trim();
-                          if (q.isEmpty) {
-                            state.showToast('Voice Translator is coming soon!');
-                          } else {
-                            _openTranslator(initialQuery: q);
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primaryPurple,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            _searchController.text.trim().isEmpty
-                                ? Icons.mic_none_rounded
-                                : Icons.arrow_forward_rounded,
-                            color: Colors.white,
-                            size: 20,
+                        Expanded(
+                          child: _LanguageChipSelector(
+                            label: _targetLang,
+                            badge: _badgeFor(_targetLang),
+                            badgeColor: _colorFor(_targetLang),
+                            onTap: _cycleTargetLang,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                    const Divider(color: AppColors.borderSubtle, height: 18),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            maxLines: 3,
+                            minLines: 2,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: _executeSearch,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: AppColors.textPrimary,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'Write your translate here...',
+                              hintStyle: TextStyle(
+                                fontSize: 14,
+                                color: AppColors.textMuted,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () {
+                            final q = _searchController.text.trim();
+                            if (q.isEmpty) {
+                              state.showToast(
+                                'Voice Translator is coming soon!',
+                              );
+                            } else {
+                              _openTranslator(initialQuery: q);
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryPurple,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              _searchController.text.trim().isEmpty
+                                  ? Icons.mic_none_rounded
+                                  : Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
             ),
 
             // Live Dictionary Matches while typing
@@ -508,32 +544,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: 20,
                 child: Column(
                   children: _liveMatches.take(6).map((entry) {
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        entry.subanen,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        entry.english,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const VerifiedPill(compact: true),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ResultVerifiedScreen(
-                              entry: entry,
-                              appState: state,
-                            ),
+                    return Material(
+                      color: Colors.transparent,
+                      child: ListTile(
+                        dense: true,
+                        title: Text(
+                          entry.subanen,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
                           ),
-                        );
-                      },
+                        ),
+                        subtitle: Text(
+                          entry.english,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const VerifiedPill(compact: true),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ResultVerifiedScreen(
+                                entry: entry,
+                                appState: state,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     );
                   }).toList(),
                 ),
@@ -544,39 +583,37 @@ class _HomeScreenState extends State<HomeScreen> {
                 margin: const EdgeInsets.only(top: 10),
                 padding: EdgeInsets.zero,
                 borderRadius: 18,
-                child: ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: AppColors.primaryPurple),
-                  title: Text(
-                    'Ask Gemini AI about "${_searchController.text.trim()}"',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                child: Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.auto_awesome,
+                      color: AppColors.primaryPurple,
                     ),
-                  ),
-                  trailing: _isAiLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.arrow_forward_rounded),
-                  onTap: () async {
-                    final clean = _searchController.text.trim();
-                    if (clean.isEmpty || _isAiLoading) return;
-                    _syncHomeDirection();
-                    setState(() => _isAiLoading = true);
-                    final aiEntry = await state.searchWithAi(clean);
-                    if (!context.mounted) return;
-                    setState(() => _isAiLoading = false);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ResultAiScreen(entry: aiEntry, appState: state),
+                    title: Text(
+                      'Ask Gemini AI about "${_searchController.text.trim()}"',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
                       ),
-                    );
-                  },
+                    ),
+                    trailing: _isAiLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.arrow_forward_rounded),
+                    onTap: () {
+                      final clean = _searchController.text.trim();
+                      if (clean.isEmpty || _isAiLoading) return;
+                      _syncHomeDirection();
+                      setState(() => _isAiLoading = true);
+                      _openTranslator(initialQuery: clean, autoAskAi: true);
+                    },
+                  ),
                 ),
               ),
 
@@ -634,7 +671,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: Icons.mic_rounded,
                           title: 'Voice Translator',
                           subtitle: 'Coming soon',
-                          onTap: () => state.showToast('Voice Translator is coming soon!'),
+                          onTap: () => state.showToast(
+                            'Voice Translator is coming soon!',
+                          ),
                         ),
                       ),
                     ],

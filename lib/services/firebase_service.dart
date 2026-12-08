@@ -3,8 +3,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+
 import '../firebase_options.dart';
+import '../models/admin_audit_record.dart';
 import '../models/lexicon_entry.dart';
+import '../models/managed_user_account.dart';
 import '../models/user_profile.dart';
 
 class FirebaseAuthResult {
@@ -29,6 +32,67 @@ class FirebaseService {
   static bool _initialized = false;
   static bool get isAvailable => _initialized && Firebase.apps.isNotEmpty;
   static bool get hasSignedInUser => isAvailable && _auth.currentUser != null;
+  static String? get currentUserUid =>
+      isAvailable ? _auth.currentUser?.uid : null;
+
+  static DocumentReference<Map<String, dynamic>> _geminiApiKeyDocument(
+    String email,
+  ) {
+    if (!isAvailable) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in with Firebase before saving a Gemini API key.',
+      );
+    }
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in with Firebase before saving a Gemini API key.',
+      );
+    }
+    if ((user.email ?? '').trim().toLowerCase() != email.trim().toLowerCase()) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'The signed-in account does not match the key owner.',
+      );
+    }
+    return _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('private_settings')
+        .doc('gemini_api_key');
+  }
+
+  static Future<String?> readGeminiApiKey(String email) async {
+    final snapshot = await _geminiApiKeyDocument(email).get();
+    final value = snapshot.data()?['apiKey'];
+    if (value == null) return null;
+    if (value is String) return value;
+    throw FirebaseException(
+      plugin: 'cloud_firestore',
+      message: 'The saved Gemini API key has an invalid format.',
+    );
+  }
+
+  static Future<void> writeGeminiApiKey(String email, String value) async {
+    await _geminiApiKeyDocument(email)
+        .set({'apiKey': value, 'updatedAt': FieldValue.serverTimestamp()});
+  }
+
+  static Future<void> deleteGeminiApiKey(String email) async {
+    await _geminiApiKeyDocument(email).delete();
+  }
+
+  static Future<void> sendPasswordResetEmail(String email) async {
+    if (!isAvailable) {
+      throw FirebaseException(
+        plugin: 'firebase_auth',
+        message: 'Firebase Authentication is not available.',
+      );
+    }
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
 
   static Future<FirebaseAuthResult?> restoreCurrentSession() async {
     if (!isAvailable) return null;
@@ -39,25 +103,78 @@ class FirebaseService {
     String name = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : (role == UserRole.admin
-            ? 'Subanen Admin'
-            : (email.contains('@') ? email.split('@').first : 'Subanen Learner'));
-    try {
-      final snap = await _db.collection('users').doc(user.uid).get();
-      final data = snap.data();
-      if (data != null) {
-        role = _parseRole(data['role'] as String?, email);
-        final dbName = (data['name'] as String?)?.trim();
-        if (dbName != null && dbName.isNotEmpty) {
-          name = dbName;
-        }
+              ? 'Subanen Admin'
+              : (email.contains('@')
+                    ? email.split('@').first
+                    : 'Subanen Learner'));
+    final snapshot = await _db.collection('users').doc(user.uid).get();
+    final data = snapshot.data();
+    if (isDeletedAccount(data)) {
+      await _auth.signOut();
+      throw const DeletedAccountException();
+    }
+    final restriction = accountRestrictionFrom(data);
+    if (restriction != null) {
+      await _auth.signOut();
+      throw restriction;
+    }
+    if (data != null) {
+      role = _parseRole(data['role'] as String?, email);
+      final dbName = (data['name'] as String?)?.trim();
+      if (dbName != null && dbName.isNotEmpty) {
+        name = dbName;
       }
-    } catch (_) {}
+    }
     return FirebaseAuthResult(
       uid: user.uid,
       name: name,
       email: email,
       role: role,
     );
+  }
+
+  static Future<void> _recreateDeletedAccountProfile({
+    required User user,
+    required String name,
+    required String email,
+    required String provider,
+    String photoUrl = '',
+  }) async {
+    final userDocument = _db.collection('users').doc(user.uid);
+    await userDocument
+        .collection('private_settings')
+        .doc('gemini_api_key')
+        .delete();
+    await _deleteSubcollection(userDocument.collection('history'));
+    await _deleteSubcollection(userDocument.collection('saved_words'));
+    await user.updateDisplayName(name);
+    await userDocument.set({
+      'uid': user.uid,
+      'name': name,
+      'email': email,
+      'role': UserRole.learner.name,
+      'accountStatus': ManagedAccountStatus.active.name,
+      'provider': provider,
+      'photoUrl': photoUrl,
+      'savedCount': 0,
+      'entriesCount': 0,
+      'verifiedCount': 0,
+      'createdAt': FieldValue.serverTimestamp(),
+      'lastLoginAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<void> _deleteSubcollection(
+    CollectionReference<Map<String, dynamic>> collection,
+  ) async {
+    final snapshot = await collection.get();
+    for (var start = 0; start < snapshot.docs.length; start += 400) {
+      final batch = _db.batch();
+      for (final document in snapshot.docs.skip(start).take(400)) {
+        batch.delete(document.reference);
+      }
+      await batch.commit();
+    }
   }
 
   static Future<void> initialize() async {
@@ -90,6 +207,139 @@ class FirebaseService {
       default:
         return UserRole.learner;
     }
+  }
+
+  static AccountRestrictionException? accountRestrictionFrom(
+    Map<String, dynamic>? data,
+  ) {
+    final rawStatus = data?['accountStatus'];
+    final status = ManagedAccountStatus.values.firstWhere(
+      (value) => value.name == rawStatus,
+      orElse: () => ManagedAccountStatus.active,
+    );
+    if (status == ManagedAccountStatus.deleted || !status.blocksAccess) {
+      return null;
+    }
+    final rawReason = data?['accountStatusReason'];
+    return AccountRestrictionException(
+      status: status,
+      reason: rawReason is String ? rawReason : '',
+    );
+  }
+
+  static bool isDeletedAccount(Map<String, dynamic>? data) =>
+      data?['accountStatus'] == ManagedAccountStatus.deleted.name;
+
+  static void _requireAdmin() {
+    if (!hasSignedInUser ||
+        (_auth.currentUser?.email ?? '').trim().toLowerCase() != adminEmail) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Only the Firebase admin account can perform this action.',
+      );
+    }
+  }
+
+  static void _addAdminAuditRecord(
+    WriteBatch batch, {
+    required String action,
+    required String item,
+    required String targetId,
+  }) {
+    _requireAdmin();
+    final admin = _auth.currentUser!;
+    batch.set(_db.collection('admin_audit_log').doc(), {
+      'action': action,
+      'item': item,
+      'targetId': targetId,
+      'adminUid': admin.uid,
+      'adminEmail': admin.email ?? '',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<List<AdminAuditRecord>> fetchAdminAuditLog({
+    int limit = 100,
+  }) async {
+    _requireAdmin();
+    final snapshot = await _db
+        .collection('admin_audit_log')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .get();
+    return snapshot.docs.map(AdminAuditRecord.fromDocument).toList();
+  }
+
+  static Stream<DocumentSnapshot<Map<String, dynamic>>> watchUserAccount(
+    String uid,
+  ) {
+    if (!hasSignedInUser || currentUserUid != uid) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in to monitor this account.',
+      );
+    }
+    return _db.collection('users').doc(uid).snapshots();
+  }
+
+  static Future<List<ManagedUserAccount>> fetchManagedUsers() async {
+    _requireAdmin();
+    final snapshot = await _db.collection('users').limit(500).get();
+    return snapshot.docs
+        .map((doc) => ManagedUserAccount.fromMap(doc.id, doc.data()))
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  static Future<void> setManagedUserStatus({
+    required String uid,
+    required ManagedAccountStatus status,
+    required String reason,
+  }) async {
+    _requireAdmin();
+    if (uid == currentUserUid) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'You cannot restrict your own admin account.',
+      );
+    }
+    final cleanReason = reason.trim();
+    if (status.requiresReason && cleanReason.isEmpty) {
+      throw ArgumentError.value(
+        reason,
+        'reason',
+        'A reason is required for account restrictions.',
+      );
+    }
+    final userDocument = _db.collection('users').doc(uid);
+    final target = await userDocument.get();
+    if (!target.exists) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'That Firebase account no longer exists.',
+      );
+    }
+    if ((target.data()?['email'] as String?)?.trim().toLowerCase() ==
+        adminEmail) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'The primary admin account cannot be restricted.',
+      );
+    }
+    final batch = _db.batch();
+    batch.set(userDocument, {
+      'accountStatus': status.name,
+      'accountStatusReason': status.requiresReason ? cleanReason : '',
+      'accountStatusUpdatedAt': FieldValue.serverTimestamp(),
+      'accountStatusUpdatedBy': currentUserUid,
+    }, SetOptions(merge: true));
+    _addAdminAuditRecord(
+      batch,
+      action: 'Changed account status to ${status.label}',
+      item: (target.data()?['name'] as String?) ?? target.id,
+      targetId: uid,
+    );
+    await batch.commit();
   }
 
   static Future<FirebaseAuthResult?> signInWithEmail({
@@ -125,19 +375,29 @@ class FirebaseService {
     final docRef = _db.collection('users').doc(user.uid);
     final snap = await docRef.get();
     final data = snap.data();
+    if (isDeletedAccount(data)) {
+      await _auth.signOut();
+      throw const DeletedAccountException();
+    }
+    final restriction = accountRestrictionFrom(data);
+    if (restriction != null) {
+      await _auth.signOut();
+      throw restriction;
+    }
     final role = _parseRole(data?['role'] as String?, cleanEmail);
     final name = (data?['name'] as String?)?.trim().isNotEmpty == true
         ? data!['name'] as String
         : (user.displayName ??
-            (role == UserRole.admin
-                ? 'Subanen Admin'
-                : cleanEmail.split('@').first));
+              (role == UserRole.admin
+                  ? 'Subanen Admin'
+                  : cleanEmail.split('@').first));
 
     await docRef.set({
       'uid': user.uid,
       'name': name,
       'email': cleanEmail,
       'role': role.name,
+      'accountStatus': 'active',
       'lastLoginAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
@@ -157,10 +417,63 @@ class FirebaseService {
     if (!isAvailable) return null;
     final cleanEmail = email.trim();
     final cleanName = name.trim();
-    final cred = await _auth.createUserWithEmailAndPassword(
-      email: cleanEmail,
-      password: password,
-    );
+    UserCredential cred;
+    try {
+      cred = await _auth.createUserWithEmailAndPassword(
+        email: cleanEmail,
+        password: password,
+      );
+    } on FirebaseAuthException catch (error) {
+      if (error.code != 'email-already-in-use') rethrow;
+      try {
+        cred = await _auth.signInWithEmailAndPassword(
+          email: cleanEmail,
+          password: password,
+        );
+      } on FirebaseAuthException {
+        throw FirebaseAuthException(
+          code: 'deleted-account-recreation-needs-password',
+          message: 'This email already has an account. If it was deleted, use its existing password or reset it first.',
+        );
+      }
+      final existingUser = cred.user;
+      if (existingUser == null) {
+        await _auth.signOut();
+        rethrow;
+      }
+
+      final docRef = _db.collection('users').doc(existingUser.uid);
+      DocumentSnapshot<Map<String, dynamic>> snapshot;
+      try {
+        snapshot = await docRef.get();
+      } on FirebaseException {
+        await _auth.signOut();
+        rethrow;
+      }
+      if (!isDeletedAccount(snapshot.data())) {
+        await _auth.signOut();
+        rethrow;
+      }
+
+      try {
+        await _recreateDeletedAccountProfile(
+          user: existingUser,
+          name: cleanName,
+          email: existingUser.email ?? cleanEmail,
+          provider: 'email',
+        );
+      } on FirebaseException {
+        await _auth.signOut();
+        rethrow;
+      }
+      return FirebaseAuthResult(
+        uid: existingUser.uid,
+        name: cleanName,
+        email: existingUser.email ?? cleanEmail,
+        role: UserRole.learner,
+      );
+    }
+
     final user = cred.user;
     if (user == null) return null;
     await user.updateDisplayName(cleanName);
@@ -171,6 +484,7 @@ class FirebaseService {
       'name': cleanName,
       'email': cleanEmail,
       'role': role.name,
+      'accountStatus': 'active',
       'provider': 'email',
       'savedCount': 0,
       'entriesCount': 0,
@@ -209,24 +523,45 @@ class FirebaseService {
     final name = (user.displayName?.trim().isNotEmpty == true)
         ? user.displayName!.trim()
         : (googleUser.displayName?.trim().isNotEmpty == true
-            ? googleUser.displayName!.trim()
-            : email.split('@').first);
+              ? googleUser.displayName!.trim()
+              : email.split('@').first);
 
-    await docRef.set({
-      'uid': user.uid,
-      'name': name,
-      'email': email,
-      'role': role.name,
-      'provider': 'google',
-      'photoUrl': user.photoURL ?? googleUser.photoUrl ?? '',
-      'lastLoginAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    if (isDeletedAccount(data)) {
+      try {
+        await _recreateDeletedAccountProfile(
+          user: user,
+          name: name,
+          email: email,
+          provider: 'google',
+          photoUrl: user.photoURL ?? googleUser.photoUrl ?? '',
+        );
+      } on FirebaseException {
+        await _auth.signOut();
+        rethrow;
+      }
+    } else {
+      final restriction = accountRestrictionFrom(data);
+      if (restriction != null) {
+        await _auth.signOut();
+        throw restriction;
+      }
+      await docRef.set({
+        'uid': user.uid,
+        'name': name,
+        'email': email,
+        'role': role.name,
+        'accountStatus': 'active',
+        'provider': 'google',
+        'photoUrl': user.photoURL ?? googleUser.photoUrl ?? '',
+        'lastLoginAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
 
     return FirebaseAuthResult(
       uid: user.uid,
       name: name,
       email: email,
-      role: role,
+      role: isDeletedAccount(data) ? UserRole.learner : role,
     );
   }
 
@@ -238,9 +573,36 @@ class FirebaseService {
     await _auth.signOut();
   }
 
-  static Future<void> saveCommunityEntry(LexiconEntry entry) async {
-    if (!isAvailable) return;
-    await _db.collection('community_entries').doc(entry.id).set({
+  static Future<void> saveCommunityEntry(
+    LexiconEntry entry, {
+    Uint8List? audioBytes,
+  }) async {
+    if (!hasSignedInUser) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in with Firebase before saving community data.',
+      );
+    }
+    final ownerUid = entry.ownerUid ?? currentUserUid!;
+    final batch = _db.batch();
+    if (audioBytes != null) {
+      if (audioBytes.length > 700 * 1024) {
+        throw ArgumentError.value(
+          audioBytes.length,
+          'audioBytes.length',
+          'Community audio must be shorter than five seconds.',
+        );
+      }
+      batch.set(_db.collection('community_audio').doc(entry.id), {
+        'audioData': Blob(audioBytes),
+        'contentType': 'audio/wav',
+        'durationSeconds': entry.audioDurationSeconds,
+        'ownerUid': ownerUid,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    batch.set(_db.collection('community_entries').doc(entry.id), {
       'id': entry.id,
       'subanen': entry.subanen,
       'dialect': entry.dialect,
@@ -253,25 +615,98 @@ class FirebaseService {
       'exampleFilipino': entry.exampleFilipino,
       'exampleEnglish': entry.exampleEnglish,
       'culturalNote': entry.culturalNote,
+      'related': entry.related,
       'isVerified': entry.isVerified,
       'isAiSuggestion': entry.isAiSuggestion,
       'hasAudio': entry.hasAudio,
+      'audioDurationSeconds': entry.audioDurationSeconds,
+      'audioId': entry.audioId,
+      'ownerUid': ownerUid,
       'category': entry.category,
       'submittedBy': entry.submittedBy,
       'reviewerNotes': entry.reviewerNotes ?? '',
       'status': entry.status.name,
+      'submittedAt': Timestamp.fromDate(entry.submittedAt),
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    if ((_auth.currentUser?.email ?? '').trim().toLowerCase() == adminEmail) {
+      _addAdminAuditRecord(
+        batch,
+        action: entry.status == EntryStatus.verified
+            ? 'Published community entry'
+            : 'Updated community entry',
+        item: entry.subanen,
+        targetId: entry.id,
+      );
+    }
+    await batch.commit();
+  }
+
+  static Future<void> deleteCommunityEntry(
+    String entryId, {
+    String? audioId,
+    String? itemLabel,
+  }) async {
+    _requireAdmin();
+    final batch = _db.batch();
+    batch.delete(_db.collection('community_entries').doc(entryId));
+    if (audioId != null) {
+      batch.delete(_db.collection('community_audio').doc(audioId));
+    }
+    _addAdminAuditRecord(
+      batch,
+      action: 'Deleted community entry',
+      item: itemLabel ?? entryId,
+      targetId: entryId,
+    );
+    await batch.commit();
+  }
+
+  static Future<Uint8List?> fetchCommunityAudio(String entryId) async {
+    if (!hasSignedInUser) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in with Firebase to play community audio.',
+      );
+    }
+    final snapshot = await _db.collection('community_audio').doc(entryId).get();
+    final audioData = snapshot.data()?['audioData'];
+    if (audioData == null) return null;
+    if (audioData is Blob) return audioData.bytes;
+    if (audioData is Uint8List) return audioData;
+    throw StateError('Community audio has an unsupported Firestore format.');
   }
 
   static Future<List<LexiconEntry>> fetchCommunityEntries() async {
-    if (!isAvailable) return const [];
-    final snap = await _db
-        .collection('community_entries')
-        .orderBy('updatedAt', descending: true)
-        .limit(150)
-        .get();
-    return snap.docs.map((doc) {
+    if (!hasSignedInUser) return const [];
+    final entries = _db.collection('community_entries');
+    final isAdmin =
+        (_auth.currentUser?.email ?? '').trim().toLowerCase() == adminEmail;
+    final documents = isAdmin
+        ? (await entries
+                  .orderBy('submittedAt', descending: true)
+                  .limit(500)
+                  .get())
+              .docs
+        : (await Future.wait([
+            entries.where('status', isEqualTo: 'verified').limit(500).get(),
+            entries
+                .where('ownerUid', isEqualTo: currentUserUid)
+                .limit(500)
+                .get(),
+          ])).expand((snapshot) => snapshot.docs).toList();
+    final uniqueDocuments =
+        {for (final doc in documents) doc.id: doc}.values.toList()..sort((
+          a,
+          b,
+        ) {
+          final aTime = a.data()['updatedAt'];
+          final bTime = b.data()['updatedAt'];
+          final aMillis = aTime is Timestamp ? aTime.millisecondsSinceEpoch : 0;
+          final bMillis = bTime is Timestamp ? bTime.millisecondsSinceEpoch : 0;
+          return bMillis.compareTo(aMillis);
+        });
+    return uniqueDocuments.map((doc) {
       final d = doc.data();
       final rawStatus = (d['status'] as String?) ?? 'pending';
       final status = EntryStatus.values.firstWhere(
@@ -291,17 +726,337 @@ class FirebaseService {
         exampleFilipino: (d['exampleFilipino'] as String?) ?? '',
         exampleEnglish: (d['exampleEnglish'] as String?) ?? '',
         culturalNote: (d['culturalNote'] as String?) ?? '',
-        isVerified: (d['isVerified'] as bool?) ?? (status == EntryStatus.verified),
+        related: (d['related'] as String?) ?? '',
+        isVerified:
+            (d['isVerified'] as bool?) ?? (status == EntryStatus.verified),
         isAiSuggestion: (d['isAiSuggestion'] as bool?) ?? false,
+        sourceCollection: 'community_entries',
         hasAudio: (d['hasAudio'] as bool?) ?? false,
+        audioDurationSeconds: (d['audioDurationSeconds'] as int?) ?? 0,
+        audioId: (d['audioId'] as String?),
+        ownerUid: (d['ownerUid'] as String?),
         category: (d['category'] as String?) ?? 'General',
         submittedBy: (d['submittedBy'] as String?) ?? 'Community Member',
         reviewerNotes: (d['reviewerNotes'] as String?)?.isNotEmpty == true
             ? d['reviewerNotes'] as String
             : null,
+        submittedAt: (d['submittedAt'] as Timestamp?)?.toDate(),
         status: status,
       );
     }).toList();
+  }
+
+  static Future<void> submitTranslationCorrection({
+    required LexiconEntry entry,
+    required String proposedFilipino,
+    required String proposedEnglish,
+    required String submittedBy,
+    required String notes,
+  }) async {
+    if (!hasSignedInUser) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Sign in before suggesting a translation correction.',
+      );
+    }
+    final filipino = proposedFilipino.trim();
+    final english = proposedEnglish.trim();
+    if (filipino.isEmpty || english.isEmpty) {
+      throw ArgumentError('Both translations are required.');
+    }
+    if (filipino == entry.filipino.trim() && english == entry.english.trim()) {
+      throw ArgumentError('Change at least one translation before submitting.');
+    }
+    final targetCollection =
+        entry.sourceCollection == 'community_entries' || entry.ownerUid != null
+        ? 'community_entries'
+        : 'dictionary_entries';
+    await _db.collection('correction_suggestions').add({
+      'targetId': entry.id,
+      'targetCollection': targetCollection,
+      'subanen': entry.subanen,
+      'partOfSpeech': entry.partOfSpeech,
+      'originalFilipino': entry.filipino,
+      'originalEnglish': entry.english,
+      'proposedFilipino': filipino,
+      'proposedEnglish': english,
+      'notes': notes.trim(),
+      'ownerUid': currentUserUid,
+      'submittedBy': submittedBy.trim(),
+      'status': 'pending',
+      'submittedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<List<LexiconEntry>> _fetchCorrectionSuggestions(
+    String status,
+  ) async {
+    _requireAdmin();
+    final snapshot = await _db
+        .collection('correction_suggestions')
+        .where('status', isEqualTo: status)
+        .limit(500)
+        .get();
+    return snapshot.docs.map((document) {
+      final data = document.data();
+      final timestamp = data['submittedAt'];
+      return LexiconEntry(
+        id: document.id,
+        subanen: (data['subanen'] as String?) ?? '',
+        phonetic: (data['phonetic'] as String?) ?? '',
+        filipino: (data['proposedFilipino'] as String?) ?? '',
+        english: (data['proposedEnglish'] as String?) ?? '',
+        partOfSpeech: (data['partOfSpeech'] as String?) ?? 'Word',
+        isVerified: false,
+        isCorrectionSuggestion: true,
+        correctionTargetId: data['targetId'] as String?,
+        correctionTargetCollection: data['targetCollection'] as String?,
+        originalFilipino: (data['originalFilipino'] as String?) ?? '',
+        originalEnglish: (data['originalEnglish'] as String?) ?? '',
+        hasAudio: false,
+        audioDurationSeconds: 0,
+        ownerUid: data['ownerUid'] as String?,
+        submittedBy: (data['submittedBy'] as String?) ?? 'Community member',
+        reviewerNotes: (data['notes'] as String?)?.isNotEmpty == true
+            ? data['notes'] as String
+            : null,
+        submittedAt: timestamp is Timestamp
+            ? timestamp.toDate()
+            : DateTime.now(),
+        status: status == 'rejected'
+            ? EntryStatus.rejected
+            : EntryStatus.pending,
+      );
+    }).toList();
+  }
+
+  static Future<List<LexiconEntry>> fetchPendingCorrectionSuggestions() =>
+      _fetchCorrectionSuggestions('pending');
+
+  static Future<List<LexiconEntry>> fetchRejectedCorrectionSuggestions() =>
+      _fetchCorrectionSuggestions('rejected');
+
+  static Future<void> approveTranslationCorrection({
+    required String suggestionId,
+    required String filipino,
+    required String english,
+    required String notes,
+  }) async {
+    _requireAdmin();
+    final suggestionRef = _db
+        .collection('correction_suggestions')
+        .doc(suggestionId);
+    final admin = _auth.currentUser!;
+    await _db.runTransaction((transaction) async {
+      final suggestionSnapshot = await transaction.get(suggestionRef);
+      final suggestion = suggestionSnapshot.data();
+      if (suggestion == null || suggestion['status'] != 'pending') {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          message: 'This correction is no longer pending review.',
+        );
+      }
+      final targetIdValue = suggestion['targetId'];
+      final targetCollectionValue = suggestion['targetCollection'];
+      if (targetIdValue is! String ||
+          targetCollectionValue is! String ||
+          (targetCollectionValue != 'dictionary_entries' &&
+              targetCollectionValue != 'community_entries')) {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          message: 'The correction has an invalid target entry.',
+        );
+      }
+      final targetId = targetIdValue;
+      final targetCollection = targetCollectionValue;
+      final targetRef = _db.collection(targetCollection).doc(targetId);
+      final targetSnapshot = await transaction.get(targetRef);
+      final target = targetSnapshot.data();
+      if (target == null) {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          message: 'The original entry no longer exists.',
+        );
+      }
+      final correctedFilipino = filipino.trim();
+      final correctedEnglish = english.trim();
+      if (correctedFilipino.isEmpty || correctedEnglish.isEmpty) {
+        throw ArgumentError('Both translations are required.');
+      }
+      transaction.update(targetRef, {
+        'filipino': correctedFilipino,
+        'english': correctedEnglish,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (targetCollection == 'dictionary_entries') {
+        transaction.set(_db.collection('dictionary_overrides').doc(targetId), {
+          'id': targetId,
+          'subanen': (target['subanen'] as String?) ?? suggestion['subanen'],
+          'filipino': correctedFilipino,
+          'english': correctedEnglish,
+          'isDeleted': false,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+      transaction.update(suggestionRef, {
+        'status': 'approved',
+        'reviewerNotes': notes.trim(),
+        'reviewedAt': FieldValue.serverTimestamp(),
+        'reviewedBy': admin.uid,
+      });
+      transaction.set(_db.collection('admin_audit_log').doc(), {
+        'action': 'Applied translation correction',
+        'item': (suggestion['subanen'] as String?) ?? targetId,
+        'targetId': targetId,
+        'adminUid': admin.uid,
+        'adminEmail': admin.email ?? '',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  static Future<void> rejectTranslationCorrection({
+    required String suggestionId,
+    required String targetId,
+    required String itemLabel,
+    required String reason,
+  }) async {
+    _requireAdmin();
+    final batch = _db.batch();
+    batch.update(_db.collection('correction_suggestions').doc(suggestionId), {
+      'status': 'rejected',
+      'reviewerNotes': reason.trim(),
+      'reviewedAt': FieldValue.serverTimestamp(),
+      'reviewedBy': currentUserUid,
+    });
+    _addAdminAuditRecord(
+      batch,
+      action: 'Rejected translation correction',
+      item: itemLabel,
+      targetId: targetId,
+    );
+    await batch.commit();
+  }
+
+  static Future<Map<String, Map<String, dynamic>>>
+  fetchDictionaryOverrides() async {
+    if (!hasSignedInUser) return const {};
+    final snapshot = await _db.collection('dictionary_overrides').get();
+    return {for (final document in snapshot.docs) document.id: document.data()};
+  }
+
+  static Future<void> updateApprovedDictionaryEntry(LexiconEntry entry) async {
+    _requireAdmin();
+    final dictionaryData = {
+      'id': entry.id,
+      'subanen': entry.subanen,
+      'phonetic': entry.phonetic,
+      'filipino': entry.filipino,
+      'english': entry.english,
+      'partOfSpeech': entry.partOfSpeech,
+      'meaning': entry.meaning,
+      'dialect': entry.dialect,
+      'related': entry.related,
+      'category': entry.category,
+      'source': entry.submittedBy,
+      'isVerified': true,
+      'status': EntryStatus.verified.name,
+      'isDeleted': false,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    final batch = _db.batch();
+    batch.set(
+      _db.collection('dictionary_entries').doc(entry.id),
+      dictionaryData,
+      SetOptions(merge: true),
+    );
+    batch.set(
+      _db.collection('dictionary_overrides').doc(entry.id),
+      dictionaryData,
+      SetOptions(merge: true),
+    );
+    _addAdminAuditRecord(
+      batch,
+      action: 'Edited dictionary entry',
+      item: entry.subanen,
+      targetId: entry.id,
+    );
+    await batch.commit();
+  }
+
+  static Future<void> deleteApprovedDictionaryEntry({
+    required String entryId,
+    required String itemLabel,
+  }) async {
+    _requireAdmin();
+    final batch = _db.batch();
+    batch.delete(_db.collection('dictionary_entries').doc(entryId));
+    batch.set(_db.collection('dictionary_overrides').doc(entryId), {
+      'id': entryId,
+      'isDeleted': true,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    _addAdminAuditRecord(
+      batch,
+      action: 'Deleted dictionary entry',
+      item: itemLabel,
+      targetId: entryId,
+    );
+    await batch.commit();
+  }
+
+  static Future<void> uploadDictionaryEntries(
+    List<LexiconEntry> entries, {
+    required void Function(int uploaded, int total) onProgress,
+  }) async {
+    if (!hasSignedInUser) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Only the Firebase admin account can upload the dictionary.',
+      );
+    }
+    final user = _auth.currentUser;
+    if (user?.email?.trim().toLowerCase() != adminEmail) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        message: 'Only the Firebase admin account can upload the dictionary.',
+      );
+    }
+
+    const batchSize = 400;
+    final collection = _db.collection('dictionary_entries');
+    for (var start = 0; start < entries.length; start += batchSize) {
+      final end = (start + batchSize).clamp(0, entries.length).toInt();
+      final batch = _db.batch();
+      for (final entry in entries.sublist(start, end)) {
+        batch.set(collection.doc(entry.id), {
+          'id': entry.id,
+          'subanen': entry.subanen,
+          'phonetic': entry.phonetic,
+          'filipino': entry.filipino,
+          'english': entry.english,
+          'partOfSpeech': entry.partOfSpeech,
+          'meaning': entry.meaning,
+          'dialect': entry.dialect,
+          'related': entry.related,
+          'category': entry.category,
+          'source': entry.submittedBy,
+          'isVerified': true,
+          'status': EntryStatus.verified.name,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+      if (end == entries.length) {
+        _addAdminAuditRecord(
+          batch,
+          action: 'Uploaded bundled dictionary',
+          item: '${entries.length} dictionary entries',
+          targetId: 'dictionary',
+        );
+      }
+      await batch.commit();
+      onProgress(end, entries.length);
+    }
   }
 
   static Future<void> saveTranslationHistory({
@@ -327,8 +1082,11 @@ class FirebaseService {
     if (!isAvailable) return;
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;
-    final ref =
-        _db.collection('users').doc(uid).collection('saved_words').doc(entry.id);
+    final ref = _db
+        .collection('users')
+        .doc(uid)
+        .collection('saved_words')
+        .doc(entry.id);
     if (isSaved) {
       await ref.set({
         'id': entry.id,

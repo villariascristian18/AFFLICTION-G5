@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_card.dart';
@@ -122,245 +123,268 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     duration: const Duration(milliseconds: 360),
                     offsetY: 18,
                     child: GlassCard(
-                    padding: const EdgeInsets.all(22),
-                    borderRadius: 28,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Full name *',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary(context),
+                      padding: const EdgeInsets.all(22),
+                      borderRadius: 28,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Full name *',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary(context),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _nameController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Your name',
-                            prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        Text(
-                          'Email *',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary(context),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'you@example.com',
-                            prefixIcon: Icon(Icons.email_outlined, size: 19),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Password *',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary(context),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _nameController,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              hintText: 'Your name',
+                              prefixIcon: Icon(
+                                Icons.person_outline_rounded,
+                                size: 19,
                               ),
                             ),
-                            TextButton(
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(44, 28),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: Text(
-                                _obscurePassword ? 'Show' : 'Hide',
-                                style: const TextStyle(
-                                  color: AppColors.primaryPurple,
+                          ),
+                          const SizedBox(height: 14),
+
+                          Text(
+                            'Email *',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              hintText: 'you@example.com',
+                              prefixIcon: Icon(Icons.email_outlined, size: 19),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Password *',
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
+                                  color: AppTheme.textPrimary(context),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'At least 8 characters',
-                            prefixIcon: Icon(Icons.lock_outline_rounded, size: 19),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        InkWell(
-                          onTap: () => setState(() => _agree = !_agree),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Checkbox(
-                                value: _agree,
-                                onChanged: (v) =>
-                                    setState(() => _agree = v ?? false),
-                                activeColor: AppColors.primaryPurple,
-                              ),
-                              const Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.only(top: 10),
-                                  child: Text(
-                                    'I agree to the terms and to my contributions being stored and reviewed by Subanen speakers.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      height: 1.4,
-                                      color: AppColors.textBody,
-                                    ),
+                              TextButton(
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(44, 28),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: Text(
+                                  _obscurePassword ? 'Show' : 'Hide',
+                                  style: const TextStyle(
+                                    color: AppColors.primaryPurple,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        SizedBox(
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: (_isValid && !_isLoading) ? _createAccount : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryPurple,
-                              disabledBackgroundColor: AppColors.borderLight,
-                              foregroundColor: Colors.white,
-                              disabledForegroundColor: AppColors.textMuted,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              hintText: 'At least 8 characters',
+                              prefixIcon: Icon(
+                                Icons.lock_outline_rounded,
+                                size: 19,
                               ),
-                              elevation: 0,
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Sign up',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        SizedBox(
-                          height: 52,
-                          child: OutlinedButton(
-                            onPressed: _isLoading ? null : _handleGoogleSignIn,
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor:
-                                  AppTheme.softSurface(context).withValues(alpha: 0.85),
-                              side: BorderSide(
-                                color: AppTheme.glassBorder(context),
-                                width: 1.3,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Recreating a deleted profile? Use its existing password. If you have forgotten it, reset it from the sign-in screen first.',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 12,
+                              height: 1.4,
                             ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          InkWell(
+                            onTap: () => setState(() => _agree = !_agree),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 24,
-                                  height: 24,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.glassFill(context, opacity: 0.95),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: const Text(
-                                    'G',
-                                    style: TextStyle(
-                                      color: AppColors.primaryPurple,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
-                                  ),
+                                Checkbox(
+                                  value: _agree,
+                                  onChanged: (v) =>
+                                      setState(() => _agree = v ?? false),
+                                  activeColor: AppColors.primaryPurple,
                                 ),
-                                const SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    'Continue with Google',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: AppTheme.textPrimary(context),
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
+                                const Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(top: 10),
+                                    child: Text(
+                                      'I agree to the terms and to my contributions being stored and reviewed by Subanen speakers.',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.4,
+                                        color: AppColors.textBody,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
+                          const SizedBox(height: 18),
 
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            const Text(
-                              'Already have an account? ',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 14,
+                          SizedBox(
+                            height: 52,
+                            child: ElevatedButton(
+                              onPressed: (_isValid && !_isLoading)
+                                  ? _createAccount
+                                  : null,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryPurple,
+                                disabledBackgroundColor: AppColors.borderLight,
+                                foregroundColor: Colors.white,
+                                disabledForegroundColor: AppColors.textMuted,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                elevation: 0,
                               ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Sign up',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                             ),
-                            GestureDetector(
-                              onTap: () {
-                                if (Navigator.canPop(context)) {
-                                  Navigator.pop(context);
-                                } else {
-                                  Navigator.pushReplacementNamed(
-                                    context,
-                                    '/signin',
-                                  );
-                                }
-                              },
-                              child: const Text(
-                                'Sign in',
-                                style: TextStyle(
-                                  color: AppColors.primaryPurple,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                          ),
+                          const SizedBox(height: 12),
+
+                          SizedBox(
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: _isLoading
+                                  ? null
+                                  : _handleGoogleSignIn,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: AppTheme.softSurface(context)
+                                    .withValues(alpha: 0.85),
+                                side: BorderSide(
+                                  color: AppTheme.glassBorder(context),
+                                  width: 1.3,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
                               ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.glassFill(
+                                        context,
+                                        opacity: 0.95,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Text(
+                                      'G',
+                                      style: TextStyle(
+                                        color: AppColors.primaryPurple,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AppTheme.textPrimary(context),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text(
+                                'Already have an account? ',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () {
+                                  if (Navigator.canPop(context)) {
+                                    Navigator.pop(context);
+                                  } else {
+                                    Navigator.pushReplacementNamed(
+                                      context,
+                                      '/signin',
+                                    );
+                                  }
+                                },
+                                child: const Text(
+                                  'Sign in',
+                                  style: TextStyle(
+                                    color: AppColors.primaryPurple,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

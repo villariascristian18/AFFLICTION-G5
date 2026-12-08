@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 
@@ -14,6 +15,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   bool _sent = false;
+  bool _isSending = false;
   int _resentCount = 0;
 
   @override
@@ -22,23 +24,32 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  void _sendReset() {
+  Future<void> _sendReset() async {
+    if (_isSending) return;
     final email = _emailController.text.trim();
-    if (email.contains('@')) {
-      setState(() {
-        _sent = true;
-      });
-      widget.appState.showToast('Reset email sent.');
-    } else {
-      widget.appState.showToast('Enter a valid email address.');
+    setState(() => _isSending = true);
+    var sent = false;
+    try {
+      sent = await widget.appState.sendPasswordResetEmail(email);
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
+    if (!mounted || !sent) return;
+    setState(() => _sent = true);
   }
 
-  void _resend() {
-    setState(() {
-      _resentCount++;
-    });
-    widget.appState.showToast('Reset link sent again.');
+  Future<void> _resend() async {
+    if (_isSending) return;
+    setState(() => _isSending = true);
+    var sent = false;
+    try {
+      sent = await widget.appState.sendPasswordResetEmail(
+        _emailController.text.trim(),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+    if (mounted && sent) setState(() => _resentCount++);
   }
 
   @override
@@ -108,15 +119,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            hintText: 'you@example.com',
-          ),
+          decoration: const InputDecoration(hintText: 'you@example.com'),
         ),
         const SizedBox(height: 24),
         SizedBox(
           height: 52,
           child: ElevatedButton(
-            onPressed: _sendReset,
+            onPressed: _isSending ? null : _sendReset,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
@@ -125,10 +134,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ),
               elevation: 0,
             ),
-            child: const Text(
-              'Send reset link',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
+            child: _isSending
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Send reset link',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
           ),
         ),
         const SizedBox(height: 12),
@@ -224,17 +242,23 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             width: double.infinity,
             height: 48,
             child: TextButton(
-              onPressed: _resend,
-              child: Text(
-                _resentCount > 0
-                    ? 'Sent again ($_resentCount)'
-                    : 'Resend link',
-                style: const TextStyle(
-                  color: AppColors.primaryGreen,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              onPressed: _isSending ? null : _resend,
+              child: _isSending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      _resentCount > 0
+                          ? 'Sent again ($_resentCount)'
+                          : 'Resend link',
+                      style: const TextStyle(
+                        color: AppColors.primaryGreen,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
             ),
           ),
         ],
@@ -242,4 +266,3 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 }
-

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../models/lexicon_entry.dart';
 import '../../models/user_profile.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -23,6 +25,31 @@ class CommunityHubScreen extends StatefulWidget {
 }
 
 class _CommunityHubScreenState extends State<CommunityHubScreen> {
+  Future<void> _confirmDelete(LexiconEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete community post?'),
+        content: Text(
+          'Delete “${entry.subanen}” and its recorded audio from Firebase? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await widget.appState.deleteCommunityPost(entry.id);
+    if (mounted && deleted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
@@ -80,8 +107,7 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                         ),
                       ),
                     ),
-                    if (state.currentUser.role == UserRole.admin ||
-                        state.currentUser.role == UserRole.reviewer)
+                    if (state.currentUser.role == UserRole.admin)
                       Container(
                         decoration: BoxDecoration(
                           color: AppColors.cardWhite.withValues(alpha: 0.82),
@@ -99,7 +125,10 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                               ),
                             ).then((_) => setState(() {}));
                           },
-                          icon: const Icon(Icons.verified_user_outlined, size: 16),
+                          icon: const Icon(
+                            Icons.verified_user_outlined,
+                            size: 16,
+                          ),
                           label: Text('Admin ($pendingCount)'),
                         ),
                       ),
@@ -204,7 +233,10 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: AppTheme.glassFill(context, opacity: 0.84),
+                                color: AppTheme.glassFill(
+                                  context,
+                                  opacity: 0.84,
+                                ),
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
                                   color: AppTheme.glassBorder(context),
@@ -228,6 +260,17 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                                         ),
                                       ),
                                       const VerifiedPill(compact: true),
+                                      if (state.currentUser.role ==
+                                          UserRole.admin)
+                                        IconButton(
+                                          tooltip: 'Delete community post',
+                                          onPressed: () =>
+                                              _confirmDelete(entry),
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: AppColors.alertRed,
+                                          ),
+                                        ),
                                     ],
                                   ),
                                   if (entry.meaning.isNotEmpty) ...[
@@ -288,11 +331,7 @@ class _TagChip extends StatelessWidget {
   final Color bg;
   final Color fg;
 
-  const _TagChip({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
+  const _TagChip({required this.label, required this.bg, required this.fg});
 
   @override
   Widget build(BuildContext context) {
@@ -304,11 +343,7 @@ class _TagChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
       ),
     );
   }

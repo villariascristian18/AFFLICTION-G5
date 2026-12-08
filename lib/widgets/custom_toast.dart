@@ -1,15 +1,19 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
 class FloatingToastWidget extends StatelessWidget {
   final List<String> messages;
   final void Function(int index)? onDismissIndex;
+  final double bottomOffset;
 
   const FloatingToastWidget({
     super.key,
     required this.messages,
     this.onDismissIndex,
+    this.bottomOffset = 128,
   });
 
   @override
@@ -19,7 +23,7 @@ class FloatingToastWidget extends StatelessWidget {
     return Positioned(
       left: 16,
       right: 16,
-      bottom: 96, // Stacked cleanly above the bottom glass nav bar
+      bottom: bottomOffset,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         verticalDirection: VerticalDirection.up,
