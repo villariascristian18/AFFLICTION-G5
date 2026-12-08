@@ -61,6 +61,17 @@ class _AdminRecordingsScreenState extends State<AdminRecordingsScreen> {
     };
   }
 
+  String _consentLabel(LexiconEntry entry) {
+    if (!entry.consentGiven) return 'Consent not recorded — verify before use';
+    final recordedAt = entry.consentRecordedAt;
+    if (recordedAt == null) return 'Consent recorded';
+    final local = recordedAt.toLocal();
+    final date =
+        '${local.year}-${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
+    return 'Consent recorded $date';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -93,7 +104,7 @@ class _AdminRecordingsScreenState extends State<AdminRecordingsScreen> {
               ),
               child: const Text(
                 'Only audio files currently stored with community entries are shown. '
-                'Consent details are not recorded in the app.',
+                'New submissions record consent; older recordings may not have a consent record.',
                 style: TextStyle(fontSize: 13, color: AppColors.darkSageText),
               ),
             ),
@@ -195,6 +206,33 @@ class _AdminRecordingsScreenState extends State<AdminRecordingsScreen> {
                                     fontSize: 13,
                                     color: AppColors.textMuted,
                                   ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      entry.consentGiven
+                                          ? Icons.verified_user_outlined
+                                          : Icons.warning_amber_rounded,
+                                      size: 16,
+                                      color: entry.consentGiven
+                                          ? AppColors.verifiedGreen
+                                          : AppColors.alertRed,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        _consentLabel(entry),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: entry.consentGiven
+                                              ? AppColors.verifiedGreen
+                                              : AppColors.alertRed,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 12),
                                 AudioPronunciationPlayer(

@@ -183,7 +183,9 @@ service cloud.firestore {
         || (signedIn()
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.status == 'pending'
-          && request.resource.data.isVerified == false);
+          && request.resource.data.isVerified == false
+          && request.resource.data.consentGiven == true
+          && request.resource.data.consentRecordedAt == request.time);
       allow update, delete: if isAdmin();
     }
 

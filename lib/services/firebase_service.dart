@@ -619,6 +619,15 @@ class FirebaseService {
       'isVerified': entry.isVerified,
       'isAiSuggestion': entry.isAiSuggestion,
       'hasAudio': entry.hasAudio,
+      'consentGiven': entry.consentGiven,
+      'consentRecordedAt':
+          entry.consentGiven &&
+              entry.status == EntryStatus.pending &&
+              entry.ownerUid == currentUserUid
+          ? FieldValue.serverTimestamp()
+          : entry.consentRecordedAt == null
+          ? null
+          : Timestamp.fromDate(entry.consentRecordedAt!),
       'audioDurationSeconds': entry.audioDurationSeconds,
       'audioId': entry.audioId,
       'ownerUid': ownerUid,
@@ -732,6 +741,8 @@ class FirebaseService {
         isAiSuggestion: (d['isAiSuggestion'] as bool?) ?? false,
         sourceCollection: 'community_entries',
         hasAudio: (d['hasAudio'] as bool?) ?? false,
+        consentGiven: (d['consentGiven'] as bool?) ?? false,
+        consentRecordedAt: (d['consentRecordedAt'] as Timestamp?)?.toDate(),
         audioDurationSeconds: (d['audioDurationSeconds'] as int?) ?? 0,
         audioId: (d['audioId'] as String?),
         ownerUid: (d['ownerUid'] as String?),

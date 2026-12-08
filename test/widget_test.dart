@@ -14,6 +14,7 @@ import 'package:subanen_translator/widgets/ai_api_key_dialog.dart';
 import 'package:subanen_translator/screens/contribute/contribute_screen.dart';
 import 'package:subanen_translator/screens/admin/admin_overview_screen.dart';
 import 'package:subanen_translator/screens/auth/forgot_password_screen.dart';
+import 'package:subanen_translator/screens/learner/community_hub_screen.dart';
 import 'package:subanen_translator/screens/learner/home_screen.dart';
 import 'package:subanen_translator/screens/main_shell.dart';
 
@@ -205,6 +206,53 @@ void main() {
     },
   );
 
+  testWidgets('Community Hub surfaces feed errors and a retry action', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final appState = AppState(aiApiKeyStorage: _MemoryAiApiKeyStorage());
+    await tester.pumpWidget(
+      MaterialApp(home: CommunityHubScreen(appState: appState, isTab: true)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not load community posts'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    appState.dispose();
+  });
+
+  test(
+    'Community contribution cannot bypass the consent confirmation',
+    () async {
+      var saveCalls = 0;
+      final appState = AppState(
+        aiApiKeyStorage: _MemoryAiApiKeyStorage(),
+        communityEntrySaver: (_, {Uint8List? audioBytes}) async {
+          saveCalls++;
+        },
+      );
+
+      final saved = await appState.submitContribution(
+        subanen: 'consent word',
+        filipino: 'salita',
+        english: 'word',
+        consentGiven: false,
+      );
+
+      expect(saved, isFalse);
+      expect(saveCalls, 0);
+      expect(appState.pendingReviewQueue, isEmpty);
+      expect(
+        appState.toastStack.first,
+        'Consent is required before submitting a community entry.',
+      );
+      appState.dispose();
+    },
+  );
+
   test(
     'Community contributions require admin approval before publication',
     () async {
@@ -216,6 +264,7 @@ void main() {
         subanen: 'test word',
         filipino: 'salita',
         english: 'word',
+        consentGiven: true,
         audioBytes: pcm16ToWav(Uint8List.fromList([0, 0])),
         audioDurationSeconds: 1,
       );
@@ -227,6 +276,8 @@ void main() {
       expect(submitted.hasAudio, isTrue);
       expect(submitted.audioId, submitted.id);
       expect(submitted.audioDurationSeconds, 1);
+      expect(submitted.consentGiven, isTrue);
+      expect(submitted.consentRecordedAt, isNotNull);
       expect(
         appState.communityPosts.any((entry) => entry.id == submitted.id),
         isFalse,
@@ -264,6 +315,7 @@ void main() {
         subanen: 'offline word',
         filipino: 'salita',
         english: 'word',
+        consentGiven: true,
       );
 
       expect(saved, isFalse);

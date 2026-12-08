@@ -232,6 +232,7 @@ class _ContributeScreenState extends State<ContributeScreen> {
       subanen: _subanenController.text,
       filipino: _filipinoController.text,
       english: _englishController.text,
+      consentGiven: _consent,
       example: _exampleController.text,
       audioBytes: _recordedAudio,
       audioDurationSeconds: _recordSeconds,

@@ -31,6 +31,22 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
   bool _isEditingTranslations = false;
   bool _isAiChecking = false;
 
+  bool _matchesTab(LexiconEntry entry, String tab) {
+    return switch (tab) {
+      'AI Suggestions' => entry.isAiSuggestion && !entry.isCorrectionSuggestion,
+      'Corrections' => entry.isCorrectionSuggestion,
+      'Words' =>
+        !entry.isAiSuggestion &&
+            !entry.isCorrectionSuggestion &&
+            !entry.subanen.contains(' '),
+      'Phrases' =>
+        !entry.isAiSuggestion &&
+            !entry.isCorrectionSuggestion &&
+            entry.subanen.contains(' '),
+      _ => true,
+    };
+  }
+
   Future<void> _deleteUserPost(LexiconEntry entry) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -152,16 +168,7 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
   Widget build(BuildContext context) {
     final state = widget.appState;
     final queue = state.pendingReviewQueue
-        .where((e) {
-          if (_selectedTab == 'AI Suggestions') return e.isAiSuggestion;
-          if (_selectedTab == 'Words') {
-            return !e.subanen.contains(' ') && !e.isAiSuggestion;
-          }
-          if (_selectedTab == 'Phrases') {
-            return e.subanen.contains(' ') && !e.isAiSuggestion;
-          }
-          return true;
-        })
+        .where((entry) => _matchesTab(entry, _selectedTab))
         .where((e) {
           if (_searchQuery.isEmpty) return true;
           return e.subanen.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -263,11 +270,15 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                     AppColors.terracotta,
                   ),
                   _buildStatTile(
-                    'Approved today',
-                    '${state.approvedTodayCount}',
+                    'Approved entries',
+                    '${state.approvedEntryCount}',
                     AppColors.verifiedGreen,
                   ),
-                  _buildStatTile('Contributors', '9', AppColors.textPrimary),
+                  _buildStatTile(
+                    'Corrections',
+                    '${state.correctionPendingCount}',
+                    AppColors.primaryPurple,
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -276,44 +287,53 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: ['All', 'Words', 'Phrases', 'AI Suggestions'].map((
-                    tab,
-                  ) {
-                    final isSelected = tab == _selectedTab;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(tab),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          if (selected) {
-                            setState(() {
-                              _selectedTab = tab;
-                            });
-                          }
-                        },
-                        selectedColor: AppColors.primaryGreen,
-                        backgroundColor: Colors.white,
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? Colors.white
-                              : AppColors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          side: BorderSide(
-                            color: isSelected
-                                ? AppColors.primaryGreen
-                                : AppColors.borderMedium,
-                            width: 1.5,
+                  children:
+                      [
+                        'All',
+                        'Words',
+                        'Phrases',
+                        'Corrections',
+                        'AI Suggestions',
+                      ].map((tab) {
+                        final isSelected = tab == _selectedTab;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(tab),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              if (selected) {
+                                setState(() {
+                                  _selectedTab = tab;
+                                  if (_selectedEntry != null &&
+                                      !_matchesTab(_selectedEntry!, tab)) {
+                                    _selectedEntry = null;
+                                  }
+                                });
+                              }
+                            },
+                            selectedColor: AppColors.primaryGreen,
+                            backgroundColor: Colors.white,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? AppColors.primaryGreen
+                                    : AppColors.borderMedium,
+                                width: 1.5,
+                              ),
+                            ),
+                            showCheckmark: false,
                           ),
-                        ),
-                        showCheckmark: false,
-                      ),
-                    );
-                  }).toList(),
+                        );
+                      }).toList(),
                 ),
               ),
               const SizedBox(height: 14),
@@ -520,6 +540,35 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                           ),
                         ],
                       ),
+                      if (!_selectedEntry!.isCorrectionSuggestion) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(
+                              _selectedEntry!.consentGiven
+                                  ? Icons.verified_user_outlined
+                                  : Icons.warning_amber_rounded,
+                              size: 16,
+                              color: _selectedEntry!.consentGiven
+                                  ? AppColors.verifiedGreen
+                                  : AppColors.alertRed,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _selectedEntry!.consentGiven
+                                  ? 'Consent recorded'
+                                  : 'Consent not recorded',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _selectedEntry!.consentGiven
+                                    ? AppColors.verifiedGreen
+                                    : AppColors.alertRed,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 16),
 
                       // Filipino Translation Field

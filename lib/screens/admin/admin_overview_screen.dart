@@ -194,7 +194,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             onPressed: () async {
               await state.syncCommunityFromFirebase();
               await _loadAdminActivity();
-              state.showToast('Synced community data with Firebase.');
+              state.showToast(
+                state.communitySyncError ??
+                    'Synced community data with Firebase.',
+              );
             },
           ),
           IconButton(
@@ -328,7 +331,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     AppColors.textPrimary,
                   ),
                   _buildStatTile(
-                    'Verified posts',
+                    'Verified (recent 500)',
                     _isLoadingActivity
                         ? '…'
                         : _activityError != null
@@ -337,7 +340,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     AppColors.verifiedGreen,
                   ),
                   _buildStatTile(
-                    'Pending review',
+                    'Pending (recent 500)',
                     _isLoadingActivity
                         ? '…'
                         : _activityError != null
@@ -769,7 +772,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Based on the latest 500 community entries available.',
+            'This chart uses at most the 500 newest community entries; totals may not represent all activity.',
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: 20),

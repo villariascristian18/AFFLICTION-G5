@@ -25,6 +25,8 @@ class LexiconEntry {
   String? originalFilipino;
   String? originalEnglish;
   bool hasAudio;
+  bool consentGiven;
+  DateTime? consentRecordedAt;
   int audioDurationSeconds;
   String? audioId;
   String? ownerUid;
@@ -59,6 +61,8 @@ class LexiconEntry {
     this.originalFilipino,
     this.originalEnglish,
     this.hasAudio = true,
+    this.consentGiven = false,
+    this.consentRecordedAt,
     this.audioDurationSeconds = 2,
     this.audioId,
     this.ownerUid,
@@ -112,6 +116,8 @@ class LexiconEntry {
     String? originalFilipino,
     String? originalEnglish,
     bool? hasAudio,
+    bool? consentGiven,
+    DateTime? consentRecordedAt,
     int? audioDurationSeconds,
     String? audioId,
     String? ownerUid,
@@ -148,6 +154,8 @@ class LexiconEntry {
       originalFilipino: originalFilipino ?? this.originalFilipino,
       originalEnglish: originalEnglish ?? this.originalEnglish,
       hasAudio: hasAudio ?? this.hasAudio,
+      consentGiven: consentGiven ?? this.consentGiven,
+      consentRecordedAt: consentRecordedAt ?? this.consentRecordedAt,
       audioDurationSeconds: audioDurationSeconds ?? this.audioDurationSeconds,
       audioId: audioId ?? this.audioId,
       ownerUid: ownerUid ?? this.ownerUid,

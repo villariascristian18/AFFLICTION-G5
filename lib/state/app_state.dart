@@ -143,6 +143,7 @@ class AppState extends ChangeNotifier {
   bool _isHandlingAccountRestriction = false;
   bool _isHandlingAccountDeletion = false;
   bool _accountDeletedNeedsRegistration = false;
+  String? _communitySyncError;
 
   AppState({
     AiApiKeyStorage? aiApiKeyStorage,
@@ -165,7 +166,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> syncCommunityFromFirebase() async {
-    if (!FirebaseService.isAvailable) return;
+    if (!FirebaseService.isAvailable) {
+      _communitySyncError = 'Community posts need a Firebase connection.';
+      return;
+    }
+    if (!FirebaseService.hasSignedInUser) {
+      _communitySyncError = 'Sign in to load community posts.';
+      return;
+    }
     try {
       final remote = await FirebaseService.fetchCommunityEntries();
       final pendingCorrections = _currentUser.role == UserRole.admin
@@ -174,6 +182,51 @@ class AppState extends ChangeNotifier {
       final rejectedCorrections = _currentUser.role == UserRole.admin
           ? await FirebaseService.fetchRejectedCorrectionSuggestions()
           : const <LexiconEntry>[];
+      final remoteById = {for (final entry in remote) entry.id: entry};
+      final remoteApprovedIds = remote
+          .where((entry) => entry.status == EntryStatus.verified)
+          .map((entry) => entry.id)
+          .toSet();
+      final removedApprovedIds = _approvedEntries
+          .where((entry) => !remoteApprovedIds.contains(entry.id))
+          .map((entry) => entry.id)
+          .toSet();
+      _approvedEntries.removeWhere(
+        (entry) => !remoteApprovedIds.contains(entry.id),
+      );
+      _lexicon.removeWhere((entry) => removedApprovedIds.contains(entry.id));
+      _lexicon.removeWhere(
+        (entry) =>
+            entry.sourceCollection == 'community_entries' &&
+            remoteById[entry.id]?.status != EntryStatus.verified,
+      );
+      final pendingCorrectionIds = pendingCorrections
+          .map((entry) => entry.id)
+          .toSet();
+      _pendingReviewQueue.removeWhere((entry) {
+        if (entry.isCorrectionSuggestion) {
+          return !pendingCorrectionIds.contains(entry.id);
+        }
+        if (entry.isAiSuggestion) return false;
+        final remoteEntry = remoteById[entry.id];
+        return remoteEntry != null
+            ? remoteEntry.status != EntryStatus.pending
+            : entry.sourceCollection == 'community_entries' ||
+                  entry.ownerUid != null;
+      });
+      final rejectedCorrectionIds = rejectedCorrections
+          .map((entry) => entry.id)
+          .toSet();
+      _rejectedEntries.removeWhere((entry) {
+        if (entry.isCorrectionSuggestion) {
+          return !rejectedCorrectionIds.contains(entry.id);
+        }
+        final remoteEntry = remoteById[entry.id];
+        return remoteEntry != null
+            ? remoteEntry.status != EntryStatus.rejected
+            : entry.sourceCollection == 'community_entries' ||
+                  entry.ownerUid != null;
+      });
       for (final entry in remote) {
         if (entry.status == EntryStatus.verified) {
           final approvedIndex = _approvedEntries.indexWhere(
@@ -191,29 +244,52 @@ class AppState extends ChangeNotifier {
             _lexicon[lexiconIndex] = entry;
           }
         } else if (entry.status == EntryStatus.pending) {
-          if (!_pendingReviewQueue.any((e) => e.id == entry.id)) {
+          final pendingIndex = _pendingReviewQueue.indexWhere(
+            (e) => e.id == entry.id,
+          );
+          if (pendingIndex == -1) {
             _pendingReviewQueue.insert(0, entry);
+          } else {
+            _pendingReviewQueue[pendingIndex] = entry;
           }
         } else if (entry.status == EntryStatus.rejected) {
-          if (!_rejectedEntries.any((e) => e.id == entry.id)) {
+          final rejectedIndex = _rejectedEntries.indexWhere(
+            (e) => e.id == entry.id,
+          );
+          if (rejectedIndex == -1) {
             _rejectedEntries.insert(0, entry);
+          } else {
+            _rejectedEntries[rejectedIndex] = entry;
           }
         }
       }
       for (final correction in pendingCorrections) {
-        if (!_pendingReviewQueue.any((entry) => entry.id == correction.id)) {
+        final correctionIndex = _pendingReviewQueue.indexWhere(
+          (entry) => entry.id == correction.id,
+        );
+        if (correctionIndex == -1) {
           _pendingReviewQueue.insert(0, correction);
+        } else {
+          _pendingReviewQueue[correctionIndex] = correction;
         }
       }
       for (final correction in rejectedCorrections) {
-        if (!_rejectedEntries.any((entry) => entry.id == correction.id)) {
+        final correctionIndex = _rejectedEntries.indexWhere(
+          (entry) => entry.id == correction.id,
+        );
+        if (correctionIndex == -1) {
           _rejectedEntries.insert(0, correction);
+        } else {
+          _rejectedEntries[correctionIndex] = correction;
         }
       }
+      _communitySyncError = null;
       _rebuildSearchIndex();
       notifyListeners();
     } catch (e) {
+      _communitySyncError = 'Could not refresh community posts. Check your connection and permissions.';
       debugPrint('Failed to sync community entries: $e');
+      notifyListeners();
     }
   }
 
@@ -448,6 +524,7 @@ class AppState extends ChangeNotifier {
   List<TranslationHistoryItem> get translationHistory =>
       List.unmodifiable(_translationHistory);
   List<LexiconEntry> get communityPosts => List.unmodifiable(_approvedEntries);
+  String? get communitySyncError => _communitySyncError;
   List<LexiconEntry> get savedLexiconEntries =>
       _lexicon.where((e) => e.isSaved).toList(growable: false);
   List<LexiconEntry> get myContributions {
@@ -576,7 +653,9 @@ class AppState extends ChangeNotifier {
   int get pendingCount => _pendingReviewQueue.length;
   int get aiPendingCount =>
       _pendingReviewQueue.where((e) => e.isAiSuggestion).length;
-  int get approvedTodayCount => _approvedEntries.length;
+  int get correctionPendingCount =>
+      _pendingReviewQueue.where((e) => e.isCorrectionSuggestion).length;
+  int get approvedEntryCount => _approvedEntries.length;
 
   void showToast(String message) {
     final clean = message.trim();
@@ -1290,11 +1369,17 @@ class AppState extends ChangeNotifier {
     required String subanen,
     required String filipino,
     required String english,
+    required bool consentGiven,
     String? example,
     Uint8List? audioBytes,
     int audioDurationSeconds = 0,
   }) async {
+    if (!consentGiven) {
+      showToast('Consent is required before submitting a community entry.');
+      return false;
+    }
     final id = 'contrib-${DateTime.now().microsecondsSinceEpoch}';
+    final submittedAt = DateTime.now();
     final newEntry = LexiconEntry(
       id: id,
       subanen: subanen.trim(),
@@ -1311,6 +1396,8 @@ class AppState extends ChangeNotifier {
       isVerified: false,
       isAiSuggestion: false,
       hasAudio: audioBytes != null,
+      consentGiven: true,
+      consentRecordedAt: submittedAt,
       audioDurationSeconds: audioBytes == null
           ? 0
           : audioDurationSeconds.clamp(1, 5),
@@ -1318,6 +1405,7 @@ class AppState extends ChangeNotifier {
       ownerUid: FirebaseService.currentUserUid,
       category: 'General',
       submittedBy: _currentUser.name,
+      submittedAt: submittedAt,
       status: EntryStatus.pending,
     );
 
