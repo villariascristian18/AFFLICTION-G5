@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'language_guide_screen.dart';
@@ -13,40 +14,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  Future<void> _showAiKeyDialog() async {
-    final keyController = TextEditingController(text: widget.appState.aiApiKey);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Gemini AI API Key'),
-          content: TextField(
-            controller: keyController,
-            obscureText: true,
-            decoration: const InputDecoration(
-              hintText: 'Paste your Gemini API key...',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                widget.appState.setAiApiKey(keyController.text);
-                Navigator.pop(ctx);
-                setState(() {});
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-    keyController.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
@@ -151,7 +118,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           subtitle: const Text(
                             'Get alerted when admins verify your submitted words',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           value: user.reviewNotifications,
                           activeThumbColor: AppColors.primaryPurple,
@@ -170,7 +140,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           subtitle: const Text(
                             'Play word audio when opening dictionary entries',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           value: user.autoplayPronunciation,
                           activeThumbColor: AppColors.primaryPurple,
@@ -189,21 +162,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: AppColors.primaryPurple,
                           ),
                           title: const Text(
-                            'Gemini AI API Key',
+                            'Secure AI translation',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          subtitle: Text(
-                            state.hasAiApiKey
-                                ? 'Configured and active across the app'
-                                : 'Tap to add your Gemini API key',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                          subtitle: const Text(
+                            'Gemini credentials are managed server-side by Firebase.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _showAiKeyDialog,
+                          trailing: const Icon(
+                            Icons.cloud_done_outlined,
+                            color: AppColors.primaryPurple,
+                          ),
                         ),
                         const Divider(color: AppColors.borderSubtle, height: 1),
                         ListTile(
@@ -222,7 +198,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           subtitle: Text(
                             '${state.translationHistory.length} saved translations',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           onTap: () {
                             state.clearTranslationHistory();
@@ -251,7 +230,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           subtitle: const Text(
                             'SIL Philippines Central Subanen Dictionary (syb)',
-                            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () {

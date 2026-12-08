@@ -1,1 +1,37 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"subalingua-database","appId":"1:237101964364:android:266bc298df44a644e028e9","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"subalingua-database","configurations":{"android":"1:237101964364:android:266bc298df44a644e028e9","ios":"1:237101964364:ios:bc1fa61b6b9c50c0e028e9","macos":"1:237101964364:ios:bc1fa61b6b9c50c0e028e9","web":"1:237101964364:web:bdb5cdd489384976e028e9","windows":"1:237101964364:web:b6bbae63ae22a957e028e9"}}}}}}
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ],
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "subalingua-database",
+          "appId": "1:237101964364:android:266bc298df44a644e028e9",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "subalingua-database",
+          "configurations": {
+            "android": "1:237101964364:android:266bc298df44a644e028e9",
+            "ios": "1:237101964364:ios:bc1fa61b6b9c50c0e028e9",
+            "macos": "1:237101964364:ios:bc1fa61b6b9c50c0e028e9",
+            "web": "1:237101964364:web:bdb5cdd489384976e028e9",
+            "windows": "1:237101964364:web:b6bbae63ae22a957e028e9"
+          }
+        }
+      }
+    }
+  }
+}

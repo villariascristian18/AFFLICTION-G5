@@ -128,10 +128,6 @@ class _TranslateScreenState extends State<TranslateScreen> {
   Future<void> _askAi() async {
     final clean = _controller.text.trim();
     if (clean.isEmpty || _isAiLoading) return;
-    if (!widget.appState.hasAiApiKey) {
-      await _showAiKeyDialog();
-      if (!widget.appState.hasAiApiKey) return;
-    }
 
     setState(() => _isAiLoading = true);
     widget.appState.addRecentSearch(clean);
@@ -161,37 +157,25 @@ class _TranslateScreenState extends State<TranslateScreen> {
     );
   }
 
-  Future<void> _showAiKeyDialog() async {
-    final keyController = TextEditingController(text: widget.appState.aiApiKey);
-    await showDialog<void>(
+  Future<void> _showAiServiceInfo() {
+    return showDialog<void>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: const Text('Gemini AI API Key'),
-          content: TextField(
-            controller: keyController,
-            obscureText: true,
-            decoration: const InputDecoration(
-              hintText: 'Paste your Gemini API key...',
-            ),
+          title: const Text('Secure AI translation'),
+          content: const Text(
+            'AI requests use Firebase Cloud Functions. The Gemini credential is stored server-side and is not kept in this app.',
+            style: TextStyle(height: 1.45),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                widget.appState.setAiApiKey(keyController.text);
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save'),
+              child: const Text('Close'),
             ),
           ],
         );
       },
     );
-    keyController.dispose();
   }
 
   void _openDetails() {
@@ -278,7 +262,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                     ),
                     _CircleTopBtn(
                       icon: Icons.more_vert_rounded,
-                      onTap: _showAiKeyDialog,
+                      onTap: _showAiServiceInfo,
                     ),
                   ],
                 ),

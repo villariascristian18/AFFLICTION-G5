@@ -1,17 +1,25 @@
-# subanen_translator
+# SubaLingua
 
-A new Flutter project.
+## Secure Gemini translation
 
-## Getting Started
+The Flutter app calls the `translateWithGemini` Firebase callable function.
+The Gemini API key belongs in Firebase Functions secrets, never in the app,
+Firestore, Remote Config, or source control.
 
-This project is a starting point for a Flutter application.
+1. Revoke the previously exposed Google Cloud credential and create a
+   replacement Gemini API key.
+2. From the repository root, store the replacement securely:
 
-A few resources to get you started if this is your first Flutter project:
+   ```powershell
+   firebase functions:secrets:set GEMINI_API_KEY --project subalingua-database
+   ```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+   Enter the value at the CLI prompt; do not put it in a command, file, or chat.
+3. Deploy the function:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+   ```powershell
+   firebase deploy --only functions --project subalingua-database
+   ```
+
+Firebase Functions deployment requires the project to have billing enabled.
+The function accepts requests from signed-in Firebase users only.

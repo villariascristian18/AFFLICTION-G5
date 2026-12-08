@@ -120,9 +120,6 @@ class AppState extends ChangeNotifier {
   // Feedback toast stack (supports stacked notification pop-ups)
   final List<String> _toastStack = [];
 
-  // Gemini AI API key (optional --dart-define=GEMINI_API_KEY=... or set in-app)
-  String _aiApiKey = const String.fromEnvironment('GEMINI_API_KEY');
-
   AppState() {
     _lexicon = [];
     _rebuildSearchIndex();
@@ -356,8 +353,6 @@ class AppState extends ChangeNotifier {
 
   String get searchDirection => _searchDirection;
   String get selectedDialect => _selectedDialect;
-  String get aiApiKey => _aiApiKey;
-  bool get hasAiApiKey => _aiApiKey.trim().isNotEmpty;
   String? get toastMessage => _toastStack.isNotEmpty ? _toastStack.first : null;
   List<String> get toastStack => List.unmodifiable(_toastStack);
 
@@ -769,14 +764,6 @@ class AppState extends ChangeNotifier {
     return prefixMatch ?? containsMatch;
   }
 
-  void setAiApiKey(String key) {
-    _aiApiKey = key.trim();
-    showToast(
-      _aiApiKey.isEmpty ? 'AI API key cleared.' : 'Gemini AI API key saved.',
-    );
-    notifyListeners();
-  }
-
   List<LexiconEntry> _buildAiGroundingContext(String clean) {
     const stopWords = {
       'the',
@@ -863,10 +850,6 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    if (!hasAiApiKey) {
-      return generateAiSuggestion(clean);
-    }
-
     final dictionaryContext = _buildAiGroundingContext(clean);
 
     try {
@@ -874,7 +857,6 @@ class AppState extends ChangeNotifier {
         query: clean,
         direction: _searchDirection,
         dialect: _selectedDialect,
-        apiKey: _aiApiKey,
         dictionaryContext: dictionaryContext,
         submittedBy: _currentUser.name,
       );
