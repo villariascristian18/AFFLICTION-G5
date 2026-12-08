@@ -1,8 +1,4 @@
-import 'dart:async';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-
 import '../models/lexicon_entry.dart';
 import '../models/phrase_item.dart';
 import '../models/user_profile.dart';
@@ -71,7 +67,6 @@ class AppState extends ChangeNotifier {
   List<LexiconEntry> _pendingReviewQueue = [];
   List<LexiconEntry> _approvedEntries = [];
   List<LexiconEntry> _rejectedEntries = [];
-  StreamSubscription<List<LexiconEntry>>? _communitySubscription;
   List<PhraseItem> _phrasebook = [];
   List<String> _recentSearches = [];
   final List<TranslationHistoryItem> _translationHistory = [];
@@ -93,8 +88,7 @@ class AppState extends ChangeNotifier {
     AppNotification(
       id: 'notif-3',
       title: 'Daily Study Ready',
-      body:
-          'Practice 10 Subanen flashcards or test your knowledge in Quiz mode.',
+      body: 'Practice 10 Subanen flashcards or test your knowledge in Quiz mode.',
       timestamp: DateTime.now().subtract(const Duration(days: 2)),
       type: 'study',
     ),
@@ -120,6 +114,9 @@ class AppState extends ChangeNotifier {
   // Feedback toast stack (supports stacked notification pop-ups)
   final List<String> _toastStack = [];
 
+  // Keep the Gemini key in memory only; never bundle a live key with the app.
+  String _aiApiKey = '';
+
   AppState() {
     _lexicon = [];
     _rebuildSearchIndex();
@@ -131,72 +128,34 @@ class AppState extends ChangeNotifier {
     syncCommunityFromFirebase();
   }
 
-  @override
-  void dispose() {
-    unawaited(_communitySubscription?.cancel());
-    super.dispose();
-  }
-
-  void syncCommunityFromFirebase() {
-    if (!FirebaseService.hasSignedInUser) return;
-    unawaited(_communitySubscription?.cancel());
-    _communitySubscription = FirebaseService.watchCommunityEntries().listen(
-      _mergeCommunityEntries,
-      onError: (Object error, StackTrace stackTrace) {
-        debugPrint('Failed to sync community entries: $error');
-        showToast('Community data could not sync. Check your connection.');
-      },
-    );
-  }
-
-  Future<void> publishInitialCommunityData() async {
-    if (_currentUser.role != UserRole.admin ||
-        !FirebaseService.hasSignedInUser) {
-      showToast(
-        'Sign in with a Firebase admin account to publish starter data.',
-      );
-      return;
-    }
-
+  Future<void> syncCommunityFromFirebase() async {
+    if (!FirebaseService.isAvailable) return;
     try {
-      final count = await FirebaseService.seedCommunityEntriesIfEmpty(
-        SampleData.initialApprovedEntries,
-      );
-      showToast(
-        count == 0
-            ? 'Firebase already has community entries; syncing the latest data.'
-            : 'Published $count starter entries to Firebase.',
-      );
-      syncCommunityFromFirebase();
-    } on FirebaseException catch (error) {
-      debugPrint('Failed to publish starter community entries: $error');
-      showToast(
-        'Could not publish community data: ${error.message ?? error.code}',
-      );
-    }
-  }
-
-  void _mergeCommunityEntries(List<LexiconEntry> remoteEntries) {
-    final remoteIds = remoteEntries.map((entry) => entry.id).toSet();
-    _approvedEntries.removeWhere((entry) => remoteIds.contains(entry.id));
-    _pendingReviewQueue.removeWhere((entry) => remoteIds.contains(entry.id));
-    _rejectedEntries.removeWhere((entry) => remoteIds.contains(entry.id));
-    _lexicon.removeWhere((entry) => remoteIds.contains(entry.id));
-
-    for (final entry in remoteEntries.reversed) {
-      switch (entry.status) {
-        case EntryStatus.verified:
-          _approvedEntries.insert(0, entry);
-          _lexicon.insert(0, entry);
-        case EntryStatus.pending:
-          _pendingReviewQueue.insert(0, entry);
-        case EntryStatus.rejected:
-          _rejectedEntries.insert(0, entry);
+      final remote = await FirebaseService.fetchCommunityEntries();
+      if (remote.isEmpty) return;
+      for (final entry in remote) {
+        if (entry.status == EntryStatus.verified) {
+          if (!_approvedEntries.any((e) => e.id == entry.id)) {
+            _approvedEntries.insert(0, entry);
+          }
+          if (!_lexicon.any((e) => e.id == entry.id)) {
+            _lexicon.insert(0, entry);
+          }
+        } else if (entry.status == EntryStatus.pending) {
+          if (!_pendingReviewQueue.any((e) => e.id == entry.id)) {
+            _pendingReviewQueue.insert(0, entry);
+          }
+        } else if (entry.status == EntryStatus.rejected) {
+          if (!_rejectedEntries.any((e) => e.id == entry.id)) {
+            _rejectedEntries.insert(0, entry);
+          }
+        }
       }
+      _rebuildSearchIndex();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to sync community entries: $e');
     }
-
-    _rebuildSearchIndex();
-    notifyListeners();
   }
 
   void _rebuildSearchIndex() {
@@ -208,7 +167,9 @@ class AppState extends ChangeNotifier {
   Future<void> _loadFullDictionary() async {
     try {
       final loaded = await DictionaryLoader.loadEntries();
-      final existing = _searchIndex.map((item) => item.subanenLower).toSet();
+      final existing = _searchIndex
+          .map((item) => item.subanenLower)
+          .toSet();
       final additions = loaded
           .where((e) => !existing.contains(e.subanen.trim().toLowerCase()))
           .toList();
@@ -225,8 +186,7 @@ class AppState extends ChangeNotifier {
   // Getters
   UserProfile get currentUser => _currentUser;
   List<LexiconEntry> get lexicon => List.unmodifiable(_lexicon);
-  List<LexiconEntry> get pendingReviewQueue =>
-      List.unmodifiable(_pendingReviewQueue);
+  List<LexiconEntry> get pendingReviewQueue => List.unmodifiable(_pendingReviewQueue);
   List<LexiconEntry> get approvedEntries => List.unmodifiable(_approvedEntries);
   List<LexiconEntry> get rejectedEntries => List.unmodifiable(_rejectedEntries);
   List<PhraseItem> get phrasebook => List.unmodifiable(_phrasebook);
@@ -254,13 +214,11 @@ class AppState extends ChangeNotifier {
   LexiconEntry? get wordOfTheDay {
     if (_lexicon.isEmpty) return null;
     final candidates = _lexicon
-        .where(
-          (e) =>
-              e.subanen.length >= 3 &&
-              e.subanen.length <= 16 &&
-              e.english.isNotEmpty &&
-              e.english.length <= 80,
-        )
+        .where((e) =>
+            e.subanen.length >= 3 &&
+            e.subanen.length <= 16 &&
+            e.english.isNotEmpty &&
+            e.english.length <= 80)
         .toList();
     final pool = candidates.isNotEmpty ? candidates : _lexicon;
     final daySeed = DateTime.now().year * 366 + DateTime.now().day;
@@ -272,19 +230,14 @@ class AppState extends ChangeNotifier {
     Iterable<LexiconEntry> filtered;
     switch (topic) {
       case 'Nouns':
-        filtered = _lexicon.where(
-          (e) => e.partOfSpeech.toLowerCase() == 'noun',
-        );
+        filtered = _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'noun');
         break;
       case 'Verbs':
-        filtered = _lexicon.where(
-          (e) => e.partOfSpeech.toLowerCase() == 'verb',
-        );
+        filtered = _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'verb');
         break;
       case 'Adjectives':
-        filtered = _lexicon.where(
-          (e) => e.partOfSpeech.toLowerCase() == 'adjective',
-        );
+        filtered =
+            _lexicon.where((e) => e.partOfSpeech.toLowerCase() == 'adjective');
         break;
       case 'Saved Words':
         filtered = _lexicon.where((e) => e.isSaved);
@@ -293,12 +246,10 @@ class AppState extends ChangeNotifier {
         filtered = _approvedEntries;
         break;
       default:
-        filtered = _lexicon.where(
-          (e) =>
-              e.english.isNotEmpty &&
-              e.english.length <= 60 &&
-              e.subanen.length <= 18,
-        );
+        filtered = _lexicon.where((e) =>
+            e.english.isNotEmpty &&
+            e.english.length <= 60 &&
+            e.subanen.length <= 18);
     }
     final list = filtered.toList();
     if (list.length <= limit) return list;
@@ -350,15 +301,15 @@ class AppState extends ChangeNotifier {
     _isDarkMode = !_isDarkMode;
     notifyListeners();
   }
-
   String get searchDirection => _searchDirection;
   String get selectedDialect => _selectedDialect;
+  String get aiApiKey => _aiApiKey;
+  bool get hasAiApiKey => _aiApiKey.trim().isNotEmpty;
   String? get toastMessage => _toastStack.isNotEmpty ? _toastStack.first : null;
   List<String> get toastStack => List.unmodifiable(_toastStack);
 
   int get pendingCount => _pendingReviewQueue.length;
-  int get aiPendingCount =>
-      _pendingReviewQueue.where((e) => e.isAiSuggestion).length;
+  int get aiPendingCount => _pendingReviewQueue.where((e) => e.isAiSuggestion).length;
   int get approvedTodayCount => _approvedEntries.length;
 
   void showToast(String message) {
@@ -390,10 +341,10 @@ class AppState extends ChangeNotifier {
     final derivedName = (name != null && name.trim().isNotEmpty)
         ? name.trim()
         : (isAdmin
-              ? 'Subanen Admin'
-              : (cleanEmail.contains('@')
-                    ? cleanEmail.split('@').first
-                    : 'Subanen Learner'));
+            ? 'Subanen Admin'
+            : (cleanEmail.contains('@')
+                ? cleanEmail.split('@').first
+                : 'Subanen Learner'));
     _currentUser = _currentUser.copyWith(
       email: cleanEmail.isNotEmpty ? cleanEmail : _currentUser.email,
       name: derivedName,
@@ -413,7 +364,6 @@ class AppState extends ChangeNotifier {
     );
     _isSignedIn = true;
     notifyListeners();
-    syncCommunityFromFirebase();
   }
 
   Future<UserRole?> signInWithEmailPassword({
@@ -441,7 +391,6 @@ class AppState extends ChangeNotifier {
           _isSignedIn = true;
           showToast('Signed in as ${res.name}.');
           notifyListeners();
-          syncCommunityFromFirebase();
           return res.role;
         }
       } catch (e) {
@@ -451,8 +400,7 @@ class AppState extends ChangeNotifier {
       return null;
     }
 
-    final isAdmin =
-        cleanEmail.toLowerCase() == FirebaseService.adminEmail &&
+    final isAdmin = cleanEmail.toLowerCase() == FirebaseService.adminEmail &&
         password == FirebaseService.adminPassword;
     signIn(email: cleanEmail);
     if (isAdmin) {
@@ -484,7 +432,6 @@ class AppState extends ChangeNotifier {
           _isSignedIn = true;
           showToast('Account created for ${res.name}.');
           notifyListeners();
-          syncCommunityFromFirebase();
           return true;
         }
       } catch (e) {
@@ -513,7 +460,6 @@ class AppState extends ChangeNotifier {
         _isSignedIn = true;
         showToast('Signed in with Google as ${res.name}.');
         notifyListeners();
-        syncCommunityFromFirebase();
         return res.role;
       } catch (e) {
         showToast('Google sign-in failed: $e');
@@ -524,7 +470,10 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  void registerAccount({required String name, required String email}) {
+  void registerAccount({
+    required String name,
+    required String email,
+  }) {
     _currentUser = _currentUser.copyWith(
       name: name.trim().isNotEmpty ? name.trim() : 'Subanen Learner',
       email: email.trim().isNotEmpty ? email.trim() : _currentUser.email,
@@ -536,8 +485,6 @@ class AppState extends ChangeNotifier {
   }
 
   void signOut() {
-    unawaited(_communitySubscription?.cancel());
-    _communitySubscription = null;
     FirebaseService.signOut();
     _isSignedIn = false;
     _currentUser = _currentUser.copyWith(
@@ -558,9 +505,7 @@ class AppState extends ChangeNotifier {
     final t = translatedText.trim();
     if (s.isEmpty || t.isEmpty) return;
     _translationHistory.removeWhere(
-      (item) =>
-          item.sourceText.toLowerCase() == s.toLowerCase() &&
-          item.direction == direction,
+      (item) => item.sourceText.toLowerCase() == s.toLowerCase() && item.direction == direction,
     );
     _translationHistory.insert(
       0,
@@ -595,9 +540,7 @@ class AppState extends ChangeNotifier {
   }
 
   void updateName(String name) {
-    _currentUser = _currentUser.copyWith(
-      name: name.trim().isEmpty ? 'Your name' : name.trim(),
-    );
+    _currentUser = _currentUser.copyWith(name: name.trim().isEmpty ? 'Your name' : name.trim());
     showToast('Profile updated.');
     notifyListeners();
   }
@@ -680,12 +623,10 @@ class AppState extends ChangeNotifier {
 
     for (final item in _searchIndex) {
       if (!_matchesDialect(item, activeDialect)) continue;
-      final tagalogMatch =
-          tagalogGlosses.isNotEmpty &&
+      final tagalogMatch = tagalogGlosses.isNotEmpty &&
           tagalogGlosses.any(
-            (g) =>
-                RegExp(r'\b' + RegExp.escape(g) + r'\b')
-                    .hasMatch(item.englishLower),
+            (g) => RegExp(r'\b' + RegExp.escape(g) + r'\b')
+                .hasMatch(item.englishLower),
           );
 
       if (item.subanenLower == clean ||
@@ -740,22 +681,18 @@ class AppState extends ChangeNotifier {
           item.englishLower == clean) {
         return item.entry;
       }
-      final tagalogMatch =
-          tagalogGlosses.isNotEmpty &&
+      final tagalogMatch = tagalogGlosses.isNotEmpty &&
           tagalogGlosses.any(
-            (g) =>
-                RegExp(r'\b' + RegExp.escape(g) + r'\b')
-                    .hasMatch(item.englishLower),
+            (g) => RegExp(r'\b' + RegExp.escape(g) + r'\b')
+                .hasMatch(item.englishLower),
           );
-      prefixMatch ??=
-          (item.subanenLower.startsWith(clean) ||
+      prefixMatch ??= (item.subanenLower.startsWith(clean) ||
               item.filipinoLower.startsWith(clean) ||
               item.englishLower.startsWith(clean) ||
               tagalogMatch)
           ? item.entry
           : null;
-      containsMatch ??=
-          (item.subanenLower.contains(clean) ||
+      containsMatch ??= (item.subanenLower.contains(clean) ||
               item.filipinoLower.contains(clean) ||
               item.englishLower.contains(clean))
           ? item.entry
@@ -764,41 +701,20 @@ class AppState extends ChangeNotifier {
     return prefixMatch ?? containsMatch;
   }
 
+  void setAiApiKey(String key) {
+    _aiApiKey = key.trim();
+    showToast(_aiApiKey.isEmpty
+        ? 'AI API key cleared.'
+        : 'Gemini AI API key configured for this session.');
+    notifyListeners();
+  }
+
   List<LexiconEntry> _buildAiGroundingContext(String clean) {
     const stopWords = {
-      'the',
-      'a',
-      'an',
-      'is',
-      'are',
-      'was',
-      'were',
-      'to',
-      'of',
-      'in',
-      'on',
-      'at',
-      'for',
-      'and',
-      'or',
-      'ng',
-      'na',
-      'sa',
-      'ang',
-      'mga',
-      'si',
-      'ni',
+      'the', 'a', 'an', 'is', 'are', 'was', 'were', 'to', 'of', 'in', 'on',
+      'at', 'for', 'and', 'or', 'ng', 'na', 'sa', 'ang', 'mga', 'si', 'ni',
     };
-    const subanenPrefixes = [
-      'mig',
-      'mog',
-      'peg',
-      'min',
-      'ka',
-      'ki',
-      'ma',
-      'mi',
-    ];
+    const subanenPrefixes = ['mig', 'mog', 'peg', 'min', 'ka', 'ki', 'ma', 'mi'];
 
     final contextMap = <String, LexiconEntry>{};
     void addMatches(String term, int limit) {
@@ -850,6 +766,10 @@ class AppState extends ChangeNotifier {
       }
     }
 
+    if (!hasAiApiKey) {
+      return generateAiSuggestion(clean);
+    }
+
     final dictionaryContext = _buildAiGroundingContext(clean);
 
     try {
@@ -857,6 +777,7 @@ class AppState extends ChangeNotifier {
         query: clean,
         direction: _searchDirection,
         dialect: _selectedDialect,
+        apiKey: _aiApiKey,
         dictionaryContext: dictionaryContext,
         submittedBy: _currentUser.name,
       );
@@ -914,9 +835,7 @@ class AppState extends ChangeNotifier {
         _searchIndex[idx] = _SearchIndexItem.fromEntry(updated);
       }
       _currentUser = _currentUser.copyWith(
-        savedCount: newSaved
-            ? _currentUser.savedCount + 1
-            : _currentUser.savedCount - 1,
+        savedCount: newSaved ? _currentUser.savedCount + 1 : _currentUser.savedCount - 1,
       );
       FirebaseService.saveBookmark(entry: updated, isSaved: newSaved);
       showToast(newSaved ? 'Saved to your words.' : 'Removed from your words.');
@@ -930,9 +849,7 @@ class AppState extends ChangeNotifier {
       final phrase = _phrasebook[idx];
       final newSaved = !phrase.isSaved;
       _phrasebook[idx] = phrase.copyWith(isSaved: newSaved);
-      showToast(
-        newSaved ? 'Saved to your phrases.' : 'Removed from saved phrases.',
-      );
+      showToast(newSaved ? 'Saved to your phrases.' : 'Removed from saved phrases.');
       notifyListeners();
     }
   }
@@ -951,8 +868,7 @@ class AppState extends ChangeNotifier {
       filipino: filipino.trim(),
       english: english.trim(),
       partOfSpeech: subanen.trim().contains(' ') ? 'Phrase' : 'Word',
-      meaning:
-          'Contributed by ${_currentUser.name} awaiting community speaker verification.',
+      meaning: 'Contributed by ${_currentUser.name} awaiting community speaker verification.',
       exampleSubanen: example?.trim() ?? '',
       exampleFilipino: '',
       exampleEnglish: '',
@@ -1035,20 +951,13 @@ class AppState extends ChangeNotifier {
 
   void reportIssue(LexiconEntry entry) {
     entry.isReported = !entry.isReported;
-    showToast(
-      entry.isReported
-          ? 'Thanks. Our reviewers will look at this issue.'
-          : 'Report withdrawn.',
-    );
+    showToast(entry.isReported
+        ? 'Thanks. Our reviewers will look at this issue.'
+        : 'Report withdrawn.');
     notifyListeners();
   }
 
-  void approveEntry(
-    String id, {
-    String? filipino,
-    String? english,
-    String? notes,
-  }) {
+  void approveEntry(String id, {String? filipino, String? english, String? notes}) {
     final idx = _pendingReviewQueue.indexWhere((e) => e.id == id);
     if (idx != -1) {
       final entry = _pendingReviewQueue.removeAt(idx);
@@ -1094,10 +1003,10 @@ class AppState extends ChangeNotifier {
       final entry = _approvedEntries.removeAt(idx);
       _lexicon.removeWhere((e) => e.id == id);
       _rebuildSearchIndex();
-      _pendingReviewQueue.insert(
-        0,
-        entry.copyWith(status: EntryStatus.pending, isVerified: false),
-      );
+      _pendingReviewQueue.insert(0, entry.copyWith(
+        status: EntryStatus.pending,
+        isVerified: false,
+      ));
       showToast('Entry moved back to pending review queue.');
       notifyListeners();
     }
@@ -1129,3 +1038,4 @@ class _SearchIndexItem {
     );
   }
 }
+

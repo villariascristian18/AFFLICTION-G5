@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-
 import '../firebase_options.dart';
 import '../models/lexicon_entry.dart';
 import '../models/user_profile.dart';
@@ -40,10 +39,8 @@ class FirebaseService {
     String name = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : (role == UserRole.admin
-              ? 'Subanen Admin'
-              : (email.contains('@')
-                    ? email.split('@').first
-                    : 'Subanen Learner'));
+            ? 'Subanen Admin'
+            : (email.contains('@') ? email.split('@').first : 'Subanen Learner'));
     try {
       final snap = await _db.collection('users').doc(user.uid).get();
       final data = snap.data();
@@ -132,9 +129,9 @@ class FirebaseService {
     final name = (data?['name'] as String?)?.trim().isNotEmpty == true
         ? data!['name'] as String
         : (user.displayName ??
-              (role == UserRole.admin
-                  ? 'Subanen Admin'
-                  : cleanEmail.split('@').first));
+            (role == UserRole.admin
+                ? 'Subanen Admin'
+                : cleanEmail.split('@').first));
 
     await docRef.set({
       'uid': user.uid,
@@ -212,8 +209,8 @@ class FirebaseService {
     final name = (user.displayName?.trim().isNotEmpty == true)
         ? user.displayName!.trim()
         : (googleUser.displayName?.trim().isNotEmpty == true
-              ? googleUser.displayName!.trim()
-              : email.split('@').first);
+            ? googleUser.displayName!.trim()
+            : email.split('@').first);
 
     await docRef.set({
       'uid': user.uid,
@@ -243,30 +240,7 @@ class FirebaseService {
 
   static Future<void> saveCommunityEntry(LexiconEntry entry) async {
     if (!isAvailable) return;
-    await _db
-        .collection('community_entries')
-        .doc(entry.id)
-        .set(_communityEntryData(entry), SetOptions(merge: true));
-  }
-
-  static Future<int> seedCommunityEntriesIfEmpty(
-    List<LexiconEntry> entries,
-  ) async {
-    if (!isAvailable || entries.isEmpty) return 0;
-    final collection = _db.collection('community_entries');
-    final existing = await collection.limit(1).get();
-    if (existing.docs.isNotEmpty) return 0;
-
-    final batch = _db.batch();
-    for (final entry in entries) {
-      batch.set(collection.doc(entry.id), _communityEntryData(entry));
-    }
-    await batch.commit();
-    return entries.length;
-  }
-
-  static Map<String, Object?> _communityEntryData(LexiconEntry entry) {
-    return {
+    await _db.collection('community_entries').doc(entry.id).set({
       'id': entry.id,
       'subanen': entry.subanen,
       'dialect': entry.dialect,
@@ -282,15 +256,12 @@ class FirebaseService {
       'isVerified': entry.isVerified,
       'isAiSuggestion': entry.isAiSuggestion,
       'hasAudio': entry.hasAudio,
-      'audioDurationSeconds': entry.audioDurationSeconds,
       'category': entry.category,
-      'related': entry.related,
       'submittedBy': entry.submittedBy,
-      'submittedAt': Timestamp.fromDate(entry.submittedAt),
       'reviewerNotes': entry.reviewerNotes ?? '',
       'status': entry.status.name,
       'updatedAt': FieldValue.serverTimestamp(),
-    };
+    }, SetOptions(merge: true));
   }
 
   static Future<List<LexiconEntry>> fetchCommunityEntries() async {
@@ -300,62 +271,37 @@ class FirebaseService {
         .orderBy('updatedAt', descending: true)
         .limit(150)
         .get();
-    return snap.docs.map(_communityEntryFromDocument).toList();
-  }
-
-  static Stream<List<LexiconEntry>> watchCommunityEntries() {
-    if (!isAvailable) return const Stream.empty();
-    return _db
-        .collection('community_entries')
-        .orderBy('updatedAt', descending: true)
-        .limit(150)
-        .snapshots()
-        .map((snap) => snap.docs.map(_communityEntryFromDocument).toList());
-  }
-
-  static LexiconEntry _communityEntryFromDocument(
-    QueryDocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
-    final data = doc.data();
-    final rawStatus = data['status'] as String? ?? 'pending';
-    final status = EntryStatus.values.firstWhere(
-      (value) => value.name == rawStatus,
-      orElse: () => EntryStatus.pending,
-    );
-    final submittedAt = data['submittedAt'];
-    final submittedDate = switch (submittedAt) {
-      Timestamp value => value.toDate(),
-      DateTime value => value,
-      String value => DateTime.tryParse(value),
-      _ => null,
-    };
-
-    return LexiconEntry(
-      id: data['id'] as String? ?? doc.id,
-      subanen: data['subanen'] as String? ?? '',
-      dialect: data['dialect'] as String? ?? 'Central Subanen (Community)',
-      phonetic: data['phonetic'] as String? ?? '',
-      filipino: data['filipino'] as String? ?? '',
-      english: data['english'] as String? ?? '',
-      partOfSpeech: data['partOfSpeech'] as String? ?? 'Word',
-      meaning: data['meaning'] as String? ?? '',
-      exampleSubanen: data['exampleSubanen'] as String? ?? '',
-      exampleFilipino: data['exampleFilipino'] as String? ?? '',
-      exampleEnglish: data['exampleEnglish'] as String? ?? '',
-      culturalNote: data['culturalNote'] as String? ?? '',
-      isVerified: data['isVerified'] as bool? ?? status == EntryStatus.verified,
-      isAiSuggestion: data['isAiSuggestion'] as bool? ?? false,
-      hasAudio: data['hasAudio'] as bool? ?? false,
-      audioDurationSeconds: data['audioDurationSeconds'] as int? ?? 0,
-      category: data['category'] as String? ?? 'General',
-      related: data['related'] as String? ?? '',
-      submittedBy: data['submittedBy'] as String? ?? 'Community Member',
-      submittedAt: submittedDate,
-      reviewerNotes: (data['reviewerNotes'] as String?)?.isNotEmpty == true
-          ? data['reviewerNotes'] as String
-          : null,
-      status: status,
-    );
+    return snap.docs.map((doc) {
+      final d = doc.data();
+      final rawStatus = (d['status'] as String?) ?? 'pending';
+      final status = EntryStatus.values.firstWhere(
+        (s) => s.name == rawStatus,
+        orElse: () => EntryStatus.pending,
+      );
+      return LexiconEntry(
+        id: (d['id'] as String?) ?? doc.id,
+        subanen: (d['subanen'] as String?) ?? '',
+        dialect: (d['dialect'] as String?) ?? 'Central Subanen (Community)',
+        phonetic: (d['phonetic'] as String?) ?? '',
+        filipino: (d['filipino'] as String?) ?? '',
+        english: (d['english'] as String?) ?? '',
+        partOfSpeech: (d['partOfSpeech'] as String?) ?? 'Word',
+        meaning: (d['meaning'] as String?) ?? '',
+        exampleSubanen: (d['exampleSubanen'] as String?) ?? '',
+        exampleFilipino: (d['exampleFilipino'] as String?) ?? '',
+        exampleEnglish: (d['exampleEnglish'] as String?) ?? '',
+        culturalNote: (d['culturalNote'] as String?) ?? '',
+        isVerified: (d['isVerified'] as bool?) ?? (status == EntryStatus.verified),
+        isAiSuggestion: (d['isAiSuggestion'] as bool?) ?? false,
+        hasAudio: (d['hasAudio'] as bool?) ?? false,
+        category: (d['category'] as String?) ?? 'General',
+        submittedBy: (d['submittedBy'] as String?) ?? 'Community Member',
+        reviewerNotes: (d['reviewerNotes'] as String?)?.isNotEmpty == true
+            ? d['reviewerNotes'] as String
+            : null,
+        status: status,
+      );
+    }).toList();
   }
 
   static Future<void> saveTranslationHistory({
@@ -381,11 +327,8 @@ class FirebaseService {
     if (!isAvailable) return;
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;
-    final ref = _db
-        .collection('users')
-        .doc(uid)
-        .collection('saved_words')
-        .doc(entry.id);
+    final ref =
+        _db.collection('users').doc(uid).collection('saved_words').doc(entry.id);
     if (isSaved) {
       await ref.set({
         'id': entry.id,

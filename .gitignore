@@ -32,11 +32,6 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
-/functions/node_modules/
-/.firebase/
-/functions/.env*
-!/functions/.env.example
-/functions/.runtimeconfig.json
 
 # Symbolication related
 app.*.symbols

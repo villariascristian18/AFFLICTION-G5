@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../../models/lexicon_entry.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -128,6 +127,10 @@ class _TranslateScreenState extends State<TranslateScreen> {
   Future<void> _askAi() async {
     final clean = _controller.text.trim();
     if (clean.isEmpty || _isAiLoading) return;
+    if (!widget.appState.hasAiApiKey) {
+      await _showAiKeyDialog();
+      if (!widget.appState.hasAiApiKey) return;
+    }
 
     setState(() => _isAiLoading = true);
     widget.appState.addRecentSearch(clean);
@@ -136,12 +139,8 @@ class _TranslateScreenState extends State<TranslateScreen> {
 
     final output = _isSubanenToTarget
         ? (_targetIsEnglish
-              ? (aiEntry.english.isNotEmpty
-                    ? aiEntry.english
-                    : aiEntry.filipino)
-              : (aiEntry.filipino.isNotEmpty
-                    ? aiEntry.filipino
-                    : aiEntry.english))
+            ? (aiEntry.english.isNotEmpty ? aiEntry.english : aiEntry.filipino)
+            : (aiEntry.filipino.isNotEmpty ? aiEntry.filipino : aiEntry.english))
         : aiEntry.subanen;
 
     setState(() {
@@ -157,25 +156,37 @@ class _TranslateScreenState extends State<TranslateScreen> {
     );
   }
 
-  Future<void> _showAiServiceInfo() {
-    return showDialog<void>(
+  Future<void> _showAiKeyDialog() async {
+    final keyController = TextEditingController(text: widget.appState.aiApiKey);
+    await showDialog<void>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: const Text('Secure AI translation'),
-          content: const Text(
-            'AI requests use Firebase Cloud Functions. The Gemini credential is stored server-side and is not kept in this app.',
-            style: TextStyle(height: 1.45),
+          title: const Text('Gemini AI API Key'),
+          content: TextField(
+            controller: keyController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              hintText: 'Paste your Gemini API key...',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                widget.appState.setAiApiKey(keyController.text);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
             ),
           ],
         );
       },
     );
+    keyController.dispose();
   }
 
   void _openDetails() {
@@ -193,13 +204,14 @@ class _TranslateScreenState extends State<TranslateScreen> {
         ),
       );
     } else {
-      final aiEntry =
-          _matchedEntry ?? widget.appState.generateAiSuggestion(clean);
+      final aiEntry = _matchedEntry ?? widget.appState.generateAiSuggestion(clean);
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              ResultAiScreen(entry: aiEntry, appState: widget.appState),
+          builder: (_) => ResultAiScreen(
+            entry: aiEntry,
+            appState: widget.appState,
+          ),
         ),
       );
     }
@@ -239,8 +251,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  HistoryScreen(appState: widget.appState),
+                              builder: (_) => HistoryScreen(appState: widget.appState),
                             ),
                           );
                         },
@@ -262,7 +273,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                     ),
                     _CircleTopBtn(
                       icon: Icons.more_vert_rounded,
-                      onTap: _showAiServiceInfo,
+                      onTap: _showAiKeyDialog,
                     ),
                   ],
                 ),
@@ -295,8 +306,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                                         widget.appState.addTranslationHistory(
                                           sourceText: clean,
                                           translatedText: _translatedText,
-                                          direction:
-                                              widget.appState.searchDirection,
+                                          direction: widget.appState.searchDirection,
                                         );
                                       } else {
                                         _askAi();
@@ -331,17 +341,11 @@ class _TranslateScreenState extends State<TranslateScreen> {
                                     _CircleActionIcon(
                                       icon: Icons.copy_outlined,
                                       onTap: () {
-                                        if (_controller.text
-                                            .trim()
-                                            .isNotEmpty) {
+                                        if (_controller.text.trim().isNotEmpty) {
                                           Clipboard.setData(
-                                            ClipboardData(
-                                              text: _controller.text.trim(),
-                                            ),
+                                            ClipboardData(text: _controller.text.trim()),
                                           );
-                                          widget.appState.showToast(
-                                            'Copied text',
-                                          );
+                                          widget.appState.showToast('Copied text');
                                         }
                                       },
                                     ),
@@ -349,9 +353,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                                     _CircleActionIcon(
                                       icon: Icons.volume_up_outlined,
                                       onTap: () {
-                                        if (_controller.text
-                                            .trim()
-                                            .isNotEmpty) {
+                                        if (_controller.text.trim().isNotEmpty) {
                                           widget.appState.showToast(
                                             'Playing audio for "${_controller.text.trim()}"',
                                           );
@@ -391,227 +393,202 @@ class _TranslateScreenState extends State<TranslateScreen> {
                             duration: const Duration(milliseconds: 340),
                             offsetY: 18,
                             child: Container(
-                              margin: EdgeInsets.fromLTRB(
-                                14,
-                                0,
-                                14,
-                                widget.isTab ? 96 : 16,
+                            margin: EdgeInsets.fromLTRB(
+                              14,
+                              0,
+                              14,
+                              widget.isTab ? 96 : 16,
+                            ),
+                            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                            decoration: BoxDecoration(
+                              color: AppTheme.glassFill(context, opacity: 0.85),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: AppTheme.glassBorder(context),
+                                width: 1.2,
                               ),
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                12,
-                                20,
-                                12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.glassFill(
-                                  context,
-                                  opacity: 0.85,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Target Action Row: Mic (Coming Soon), Speaker, Language Dropdown Pill
+                                Row(
+                                  children: [
+                                    _CircleActionIcon(
+                                      icon: Icons.mic_none_rounded,
+                                      bgColor: AppColors.softLavenderSurface,
+                                      iconColor: AppColors.primaryPurple,
+                                      onTap: () => widget.appState.showToast(
+                                        'Voice Translator is coming soon!',
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    _CircleActionIcon(
+                                      icon: Icons.volume_up_outlined,
+                                      bgColor: AppColors.softLavenderSurface,
+                                      iconColor: AppColors.textPrimary,
+                                      onTap: () {
+                                        if (_translatedText.isNotEmpty) {
+                                          widget.appState.showToast('Playing translated audio');
+                                        }
+                                      },
+                                    ),
+                                    const Spacer(),
+                                    _LanguageDropdownPill(
+                                      label: targetLabel,
+                                      badge: _badgeFor(targetLabel),
+                                      badgeColor: _colorFor(targetLabel),
+                                      bgColor: AppColors.softLavenderSurface,
+                                      onTap: _isSubanenToTarget
+                                          ? _toggleEnglishTagalog
+                                          : null,
+                                    ),
+                                  ],
                                 ),
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: AppTheme.glassBorder(context),
-                                  width: 1.2,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // Target Action Row: Mic (Coming Soon), Speaker, Language Dropdown Pill
-                                  Row(
-                                    children: [
-                                      _CircleActionIcon(
-                                        icon: Icons.mic_none_rounded,
-                                        bgColor: AppColors.softLavenderSurface,
-                                        iconColor: AppColors.primaryPurple,
-                                        onTap: () => widget.appState.showToast(
-                                          'Voice Translator is coming soon!',
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      _CircleActionIcon(
-                                        icon: Icons.volume_up_outlined,
-                                        bgColor: AppColors.softLavenderSurface,
-                                        iconColor: AppColors.textPrimary,
-                                        onTap: () {
-                                          if (_translatedText.isNotEmpty) {
-                                            widget.appState.showToast(
-                                              'Playing translated audio',
-                                            );
-                                          }
-                                        },
-                                      ),
-                                      const Spacer(),
-                                      _LanguageDropdownPill(
-                                        label: targetLabel,
-                                        badge: _badgeFor(targetLabel),
-                                        badgeColor: _colorFor(targetLabel),
-                                        bgColor: AppColors.softLavenderSurface,
-                                        onTap: _isSubanenToTarget
-                                            ? _toggleEnglishTagalog
-                                            : null,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
+                                const SizedBox(height: 16),
 
-                                  // Translated Output Text
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      child: AnimatedSwitcher(
-                                        duration: const Duration(
-                                          milliseconds: 300,
-                                        ),
-                                        switchInCurve: Curves.easeOutBack,
-                                        transitionBuilder: (child, animation) {
-                                          return FadeTransition(
-                                            opacity: animation,
-                                            child: SlideTransition(
-                                              position: Tween<Offset>(
-                                                begin: const Offset(0, 0.12),
-                                                end: Offset.zero,
-                                              ).animate(animation),
-                                              child: child,
-                                            ),
-                                          );
-                                        },
-                                        child: Align(
-                                          key: ValueKey<String>(
-                                            _translatedText,
+                                // Translated Output Text
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 300),
+                                      switchInCurve: Curves.easeOutBack,
+                                      transitionBuilder: (child, animation) {
+                                        return FadeTransition(
+                                          opacity: animation,
+                                          child: SlideTransition(
+                                            position: Tween<Offset>(
+                                              begin: const Offset(0, 0.12),
+                                              end: Offset.zero,
+                                            ).animate(animation),
+                                            child: child,
                                           ),
-                                          alignment: Alignment.topLeft,
-                                          child: Text(
-                                            _translatedText.isEmpty
-                                                ? 'Translation appears here...'
-                                                : _translatedText,
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight:
-                                                  _translatedText.isEmpty
-                                                  ? FontWeight.w400
-                                                  : FontWeight.w600,
-                                              color: _translatedText.isEmpty
-                                                  ? AppTheme.textMuted(context)
-                                                  : AppTheme.textPrimary(
-                                                      context,
-                                                    ),
-                                              height: 1.45,
-                                            ),
+                                        );
+                                      },
+                                      child: Align(
+                                        key: ValueKey<String>(_translatedText),
+                                        alignment: Alignment.topLeft,
+                                        child: Text(
+                                          _translatedText.isEmpty
+                                              ? 'Translation appears here...'
+                                              : _translatedText,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: _translatedText.isEmpty
+                                                ? FontWeight.w400
+                                                : FontWeight.w600,
+                                            color: _translatedText.isEmpty
+                                                ? AppTheme.textMuted(context)
+                                                : AppTheme.textPrimary(context),
+                                            height: 1.45,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
+                                ),
 
-                                  const SizedBox(height: 6),
-                                  // Footer row: Ask AI, Copy, Details, Bookmark, Voice Coming Soon label
-                                  Row(
-                                    children: [
-                                      InkWell(
-                                        onTap: _askAi,
-                                        borderRadius: BorderRadius.circular(
-                                          999,
+                                const SizedBox(height: 10),
+                                // Footer row: Ask AI, Copy, Details, Bookmark, Voice Coming Soon label
+                                Row(
+                                  children: [
+                                    InkWell(
+                                      onTap: _askAi,
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 7,
                                         ),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 7,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primaryPurple,
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (_isAiLoading)
-                                                const SizedBox(
-                                                  width: 12,
-                                                  height: 12,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: Colors.white,
-                                                      ),
-                                                )
-                                              else
-                                                const Icon(
-                                                  Icons.auto_awesome,
-                                                  size: 14,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primaryPurple,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (_isAiLoading)
+                                              const SizedBox(
+                                                width: 12,
+                                                height: 12,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
                                                   color: Colors.white,
                                                 ),
-                                              const SizedBox(width: 5),
-                                              const Text(
-                                                'Ask AI',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
-                                                ),
+                                              )
+                                            else
+                                              const Icon(
+                                                Icons.auto_awesome,
+                                                size: 14,
+                                                color: Colors.white,
                                               ),
-                                            ],
-                                          ),
+                                            const SizedBox(width: 5),
+                                            const Text(
+                                              'Ask AI',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      const Expanded(
-                                        child: Text(
-                                          'Voice Translator • Coming Soon',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textMuted,
-                                          ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Expanded(
+                                      child: Text(
+                                        'Voice Translator • Coming Soon',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textMuted,
                                         ),
                                       ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 34,
-                                          minHeight: 34,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.open_in_new_rounded,
-                                          size: 19,
-                                          color: AppColors.textBody,
-                                        ),
-                                        onPressed: _openDetails,
+                                    ),
+                                    IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 34,
+                                        minHeight: 34,
                                       ),
-                                      IconButton(
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 34,
-                                          minHeight: 34,
-                                        ),
-                                        icon: Icon(
-                                          _isSaved
-                                              ? Icons.favorite
-                                              : Icons.favorite_border,
-                                          size: 20,
-                                          color: _isSaved
-                                              ? const Color(0xFFE04F70)
-                                              : AppColors.textBody,
-                                        ),
-                                        onPressed: () {
-                                          if (_matchedEntry != null) {
-                                            widget.appState.toggleSaveWord(
-                                              _matchedEntry!.id,
-                                            );
-                                            setState(
-                                              () => _isSaved = !_isSaved,
-                                            );
-                                          }
-                                        },
+                                      icon: const Icon(
+                                        Icons.open_in_new_rounded,
+                                        size: 19,
+                                        color: AppColors.textBody,
                                       ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                                      onPressed: _openDetails,
+                                    ),
+                                    IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 34,
+                                        minHeight: 34,
+                                      ),
+                                      icon: Icon(
+                                        _isSaved
+                                            ? Icons.favorite
+                                            : Icons.favorite_border,
+                                        size: 20,
+                                        color: _isSaved
+                                            ? const Color(0xFFE04F70)
+                                            : AppColors.textBody,
+                                      ),
+                                      onPressed: () {
+                                        if (_matchedEntry != null) {
+                                          widget.appState
+                                              .toggleSaveWord(_matchedEntry!.id);
+                                          setState(() => _isSaved = !_isSaved);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
+                          ),
                           ),
                         ),
                       ],
@@ -628,14 +605,10 @@ class _TranslateScreenState extends State<TranslateScreen> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: AppColors.cardWhite.withValues(
-                                alpha: 0.94,
-                              ),
+                              color: AppColors.cardWhite.withValues(alpha: 0.94),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: AppColors.neonCyan.withValues(
-                                  alpha: 0.5,
-                                ),
+                                color: AppColors.neonCyan.withValues(alpha: 0.5),
                                 width: 1.5,
                               ),
                               boxShadow: [
@@ -739,7 +712,10 @@ class _CircleActionIcon extends StatelessWidget {
       child: Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: bgColor,
+          shape: BoxShape.circle,
+        ),
         child: Icon(icon, color: iconColor, size: 18),
       ),
     );
