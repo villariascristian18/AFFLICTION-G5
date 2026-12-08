@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/user_profile.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -23,10 +24,45 @@ class CommunityHubScreen extends StatefulWidget {
 }
 
 class _CommunityHubScreenState extends State<CommunityHubScreen> {
+  String _searchQuery = '';
+  String _selectedFilter = 'All';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.appState.addListener(_handleStateChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_handleStateChanged);
+    super.dispose();
+  }
+
+  void _handleStateChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final posts = state.communityPosts;
+    final posts = state.communityPosts.where((entry) {
+      if (_selectedFilter == 'Words' && entry.typeLabel == 'Phrase') {
+        return false;
+      }
+      if (_selectedFilter == 'Phrases' && entry.typeLabel != 'Phrase') {
+        return false;
+      }
+      final query = _searchQuery.trim().toLowerCase();
+      if (query.isEmpty) return true;
+      return [
+        entry.subanen,
+        entry.meaning,
+        entry.english,
+        entry.filipino,
+        entry.submittedBy,
+      ].any((value) => value.toLowerCase().contains(query));
+    }).toList();
     final pendingCount = state.pendingCount;
 
     return Scaffold(
@@ -71,13 +107,25 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                     const SubaLinguaLogo(size: 32),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Community Hub',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary(context),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Community Hub',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary(context),
+                            ),
+                          ),
+                          Text(
+                            'Words shared by the community',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textMuted(context),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (state.currentUser.role == UserRole.admin ||
@@ -99,7 +147,10 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                               ),
                             ).then((_) => setState(() {}));
                           },
-                          icon: const Icon(Icons.verified_user_outlined, size: 16),
+                          icon: const Icon(
+                            Icons.verified_user_outlined,
+                            size: 16,
+                          ),
                           label: Text('Admin ($pendingCount)'),
                         ),
                       ),
@@ -111,37 +162,63 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
                   decoration: BoxDecoration(
-                    color: AppColors.softLavenderSurface,
+                    gradient: const LinearGradient(
+                      colors: [
+                        AppColors.softLavenderSurface,
+                        AppColors.softMintSurface,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                     borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.primaryPurple.withValues(alpha: 0.08),
+                    ),
                   ),
                   child: Row(
                     children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.record_voice_over_rounded,
+                          color: AppColors.primaryPurple,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
+                          children: [
                             Text(
                               'Share a Subanen word',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                                color: AppTheme.textPrimary(context),
                               ),
                             ),
-                            SizedBox(height: 4),
+                            const SizedBox(height: 4),
                             Text(
-                              'Add definition, Tagalog, and English. Admin verifies before posting.',
+                              '${state.communityPosts.length} verified entries · $pendingCount awaiting review',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textBody,
+                                fontSize: 11,
+                                color: AppTheme.textMuted(context),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
                       ElevatedButton(
                         onPressed: () {
                           Navigator.push(
@@ -154,12 +231,19 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryPurple,
                           foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           elevation: 0,
                         ),
-                        child: const Text('Post'),
+                        child: const Text(
+                          'Contribute',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -168,17 +252,105 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
 
               const SizedBox(height: 14),
 
-              // Verified Community Posts List
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: TextField(
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search words, meanings, or contributors',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.textMuted(context),
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    filled: true,
+                    fillColor: AppTheme.glassFill(context, opacity: 0.72),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: AppTheme.glassBorder(context),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: AppTheme.glassBorder(context),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 34,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  children: ['All', 'Words', 'Phrases'].map((filter) {
+                    final selected = _selectedFilter == filter;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(filter),
+                        selected: selected,
+                        onSelected: (_) =>
+                            setState(() => _selectedFilter = filter),
+                        showCheckmark: false,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? Colors.white
+                              : AppTheme.textPrimary(context),
+                        ),
+                        selectedColor: AppColors.primaryPurple,
+                        backgroundColor: AppTheme.glassFill(
+                          context,
+                          opacity: 0.76,
+                        ),
+                        side: BorderSide(
+                          color: selected
+                              ? AppColors.primaryPurple
+                              : AppTheme.glassBorder(context),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 10),
+
               Expanded(
                 child: posts.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No verified community posts yet.\nBe the first to submit a word for admin verification!',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textMuted,
-                            height: 1.5,
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _searchQuery.isEmpty
+                                    ? Icons.forum_outlined
+                                    : Icons.search_off_rounded,
+                                size: 40,
+                                color: AppTheme.textMuted(context),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                _searchQuery.isEmpty
+                                    ? 'No verified community posts yet.\nBe the first to share a word.'
+                                    : 'No entries match your search.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: AppTheme.textMuted(context),
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       )
@@ -202,13 +374,25 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                             },
                             borderRadius: BorderRadius.circular(18),
                             child: Container(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(15),
                               decoration: BoxDecoration(
-                                color: AppTheme.glassFill(context, opacity: 0.84),
-                                borderRadius: BorderRadius.circular(18),
+                                color: AppTheme.glassFill(
+                                  context,
+                                  opacity: 0.84,
+                                ),
+                                borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
                                   color: AppTheme.glassBorder(context),
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: 0.035,
+                                    ),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -221,8 +405,8 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                                         child: Text(
                                           entry.subanen,
                                           style: const TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
                                             color: AppColors.textPrimary,
                                           ),
                                         ),
@@ -234,6 +418,8 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                                     const SizedBox(height: 6),
                                     Text(
                                       entry.meaning,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 13,
                                         color: AppColors.textBody,
@@ -261,11 +447,61 @@ class _CommunityHubScreenState extends State<CommunityHubScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 14,
+                                        color: AppTheme.textMuted(context),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          entry.submittedBy,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textMuted(context),
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        entry.timeAgo,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.textMuted(context),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Container(
+                                        width: 4,
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.textMuted(context),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Flexible(
+                                        child: Text(
+                                          entry.category,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textMuted(context),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
                                   Text(
-                                    'Posted by ${entry.submittedBy} • Verified by Admin',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.textMuted,
+                                    'Verified by community reviewers',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: AppTheme.textMuted(context),
                                     ),
                                   ),
                                 ],
@@ -288,11 +524,7 @@ class _TagChip extends StatelessWidget {
   final Color bg;
   final Color fg;
 
-  const _TagChip({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
+  const _TagChip({required this.label, required this.bg, required this.fg});
 
   @override
   Widget build(BuildContext context) {
@@ -304,11 +536,7 @@ class _TagChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
       ),
     );
   }

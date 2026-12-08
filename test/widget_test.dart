@@ -113,7 +113,7 @@ void main() {
   testWidgets('Translate tab renders without overflow on 360px mobile width', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 740);
+    tester.view.physicalSize = const Size(360, 620);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -127,6 +127,35 @@ void main() {
     await tester.tap(find.byIcon(Icons.translate_rounded).last);
     await pumpAnimations(tester);
     expect(find.text('Ask AI'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Community Hub search and type filters narrow verified entries', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SubanenTranslatorApp());
+    await pumpAnimations(tester);
+
+    await tester.tap(find.text('Get Started'));
+    await pumpAnimations(tester);
+    await signInAsLearner(tester);
+    await tester.tap(find.byIcon(Icons.forum_rounded).last);
+    await pumpAnimations(tester);
+
+    expect(find.text('Timuay'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField).last,
+      'traditional tribal chieftain',
+    );
+    await pumpAnimations(tester);
+    expect(find.text('Timuay'), findsOneWidget);
+    expect(find.text('Pula'), findsNothing);
+
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.tap(find.text('Phrases'));
+    await pumpAnimations(tester);
+    expect(find.text('Salamat sog gomot'), findsOneWidget);
+    expect(find.text('Timuay'), findsNothing);
   });
 
   testWidgets(

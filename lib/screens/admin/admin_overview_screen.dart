@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../services/firebase_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -53,11 +54,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Sync Firebase',
+            tooltip: 'Publish starter entries and sync Firebase',
             icon: const Icon(Icons.cloud_sync_outlined),
             onPressed: () async {
-              await state.syncCommunityFromFirebase();
-              state.showToast('Synced community data with Firebase.');
+              await state.publishInitialCommunityData();
             },
           ),
           IconButton(
@@ -144,9 +144,21 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  _buildStatTile('Dictionary', '${state.lexicon.length}', AppColors.textPrimary),
-                  _buildStatTile('Verified posts', '${state.communityPosts.length}', AppColors.verifiedGreen),
-                  _buildStatTile('Pending review', '${state.pendingCount}', AppColors.terracotta),
+                  _buildStatTile(
+                    'Dictionary',
+                    '${state.lexicon.length}',
+                    AppColors.textPrimary,
+                  ),
+                  _buildStatTile(
+                    'Verified posts',
+                    '${state.communityPosts.length}',
+                    AppColors.verifiedGreen,
+                  ),
+                  _buildStatTile(
+                    'Pending review',
+                    '${state.pendingCount}',
+                    AppColors.terracotta,
+                  ),
                   _buildStatTile(
                     'Firebase',
                     FirebaseService.isAvailable ? 'Synced' : 'Local',
@@ -180,13 +192,27 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                         ),
                         Row(
                           children: [
-                            Container(width: 12, height: 12, color: const Color(0xFFA9CDB8)),
+                            Container(
+                              width: 12,
+                              height: 12,
+                              color: const Color(0xFFA9CDB8),
+                            ),
                             const SizedBox(width: 4),
-                            const Text('Submitted', style: TextStyle(fontSize: 12)),
+                            const Text(
+                              'Submitted',
+                              style: TextStyle(fontSize: 12),
+                            ),
                             const SizedBox(width: 10),
-                            Container(width: 12, height: 12, color: AppColors.primaryGreen),
+                            Container(
+                              width: 12,
+                              height: 12,
+                              color: AppColors.primaryGreen,
+                            ),
                             const SizedBox(width: 4),
-                            const Text('Verified', style: TextStyle(fontSize: 12)),
+                            const Text(
+                              'Verified',
+                              style: TextStyle(fontSize: 12),
+                            ),
                           ],
                         ),
                       ],
@@ -215,7 +241,9 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                       height: subH,
                                       decoration: const BoxDecoration(
                                         color: Color(0xFFA9CDB8),
-                                        borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
+                                        borderRadius: BorderRadius.vertical(
+                                          top: Radius.circular(3),
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 3),
@@ -224,7 +252,9 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                       height: verH,
                                       decoration: const BoxDecoration(
                                         color: AppColors.primaryGreen,
-                                        borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
+                                        borderRadius: BorderRadius.vertical(
+                                          top: Radius.circular(3),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -277,48 +307,222 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                         dataRowMinHeight: 38,
                         dataRowMaxHeight: 38,
                         columns: const [
-                          DataColumn(label: Text('Permission', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Learner', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Contrib.', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Reviewer', style: TextStyle(fontWeight: FontWeight.w700))),
-                          DataColumn(label: Text('Admin', style: TextStyle(fontWeight: FontWeight.w700))),
+                          DataColumn(
+                            label: Text(
+                              'Permission',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Learner',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Contrib.',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Reviewer',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'Admin',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ],
                         rows: const [
-                          DataRow(cells: [
-                            DataCell(Text('Search & translate')),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Contribute entries')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Record audio')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Verify entries')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
-                          DataRow(cells: [
-                            DataCell(Text('Manage users & consent')),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('–', style: TextStyle(color: AppColors.textMuted))),
-                            DataCell(Text('✓', style: TextStyle(color: AppColors.verifiedGreen, fontWeight: FontWeight.w700))),
-                          ]),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Search & translate')),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Contribute entries')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Record audio')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Verify entries')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          DataRow(
+                            cells: [
+                              DataCell(Text('Manage users & consent')),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '–',
+                                  style: TextStyle(color: AppColors.textMuted),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  '✓',
+                                  style: TextStyle(
+                                    color: AppColors.verifiedGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -354,7 +558,8 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => AdminAuditScreen(appState: state),
+                                builder: (context) =>
+                                    AdminAuditScreen(appState: state),
                               ),
                             );
                           },
@@ -424,11 +629,18 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: color),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -476,13 +688,22 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             ),
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
-              leading: const Icon(Icons.dashboard_outlined, color: Colors.white),
-              title: const Text('Overview', style: TextStyle(color: Colors.white)),
+              leading: const Icon(
+                Icons.dashboard_outlined,
+                color: Colors.white,
+              ),
+              title: const Text(
+                'Overview',
+                style: TextStyle(color: Colors.white),
+              ),
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
               leading: const Icon(Icons.people_outline, color: Colors.white70),
-              title: const Text('Users & roles', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Users & roles',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
@@ -494,21 +715,31 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.mic_none_outlined, color: Colors.white70),
-              title: const Text('Recordings & consent', style: TextStyle(color: Colors.white70)),
+              leading: const Icon(
+                Icons.mic_none_outlined,
+                color: Colors.white70,
+              ),
+              title: const Text(
+                'Recordings & consent',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => AdminRecordingsScreen(appState: state),
+                    builder: (context) =>
+                        AdminRecordingsScreen(appState: state),
                   ),
                 );
               },
             ),
             ListTile(
               leading: const Icon(Icons.history, color: Colors.white70),
-              title: const Text('Audit log', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Audit log',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
@@ -523,7 +754,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             const Divider(color: Color(0xFF2E5A47)),
             ListTile(
               leading: const Icon(Icons.logout, color: Colors.white70),
-              title: const Text('Sign out', style: TextStyle(color: Colors.white70)),
+              title: const Text(
+                'Sign out',
+                style: TextStyle(color: Colors.white70),
+              ),
               onTap: () {
                 state.signOut();
                 Navigator.pushNamedAndRemoveUntil(

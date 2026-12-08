@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/lexicon_entry.dart';
@@ -68,6 +71,7 @@ class AppState extends ChangeNotifier {
   List<LexiconEntry> _pendingReviewQueue = [];
   List<LexiconEntry> _approvedEntries = [];
   List<LexiconEntry> _rejectedEntries = [];
+  StreamSubscription<List<LexiconEntry>>? _communitySubscription;
   List<PhraseItem> _phrasebook = [];
   List<String> _recentSearches = [];
   final List<TranslationHistoryItem> _translationHistory = [];
@@ -130,34 +134,72 @@ class AppState extends ChangeNotifier {
     syncCommunityFromFirebase();
   }
 
-  Future<void> syncCommunityFromFirebase() async {
-    if (!FirebaseService.isAvailable) return;
-    try {
-      final remote = await FirebaseService.fetchCommunityEntries();
-      if (remote.isEmpty) return;
-      for (final entry in remote) {
-        if (entry.status == EntryStatus.verified) {
-          if (!_approvedEntries.any((e) => e.id == entry.id)) {
-            _approvedEntries.insert(0, entry);
-          }
-          if (!_lexicon.any((e) => e.id == entry.id)) {
-            _lexicon.insert(0, entry);
-          }
-        } else if (entry.status == EntryStatus.pending) {
-          if (!_pendingReviewQueue.any((e) => e.id == entry.id)) {
-            _pendingReviewQueue.insert(0, entry);
-          }
-        } else if (entry.status == EntryStatus.rejected) {
-          if (!_rejectedEntries.any((e) => e.id == entry.id)) {
-            _rejectedEntries.insert(0, entry);
-          }
-        }
-      }
-      _rebuildSearchIndex();
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Failed to sync community entries: $e');
+  @override
+  void dispose() {
+    unawaited(_communitySubscription?.cancel());
+    super.dispose();
+  }
+
+  void syncCommunityFromFirebase() {
+    if (!FirebaseService.hasSignedInUser) return;
+    unawaited(_communitySubscription?.cancel());
+    _communitySubscription = FirebaseService.watchCommunityEntries().listen(
+      _mergeCommunityEntries,
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Failed to sync community entries: $error');
+        showToast('Community data could not sync. Check your connection.');
+      },
+    );
+  }
+
+  Future<void> publishInitialCommunityData() async {
+    if (_currentUser.role != UserRole.admin ||
+        !FirebaseService.hasSignedInUser) {
+      showToast(
+        'Sign in with a Firebase admin account to publish starter data.',
+      );
+      return;
     }
+
+    try {
+      final count = await FirebaseService.seedCommunityEntriesIfEmpty(
+        SampleData.initialApprovedEntries,
+      );
+      showToast(
+        count == 0
+            ? 'Firebase already has community entries; syncing the latest data.'
+            : 'Published $count starter entries to Firebase.',
+      );
+      syncCommunityFromFirebase();
+    } on FirebaseException catch (error) {
+      debugPrint('Failed to publish starter community entries: $error');
+      showToast(
+        'Could not publish community data: ${error.message ?? error.code}',
+      );
+    }
+  }
+
+  void _mergeCommunityEntries(List<LexiconEntry> remoteEntries) {
+    final remoteIds = remoteEntries.map((entry) => entry.id).toSet();
+    _approvedEntries.removeWhere((entry) => remoteIds.contains(entry.id));
+    _pendingReviewQueue.removeWhere((entry) => remoteIds.contains(entry.id));
+    _rejectedEntries.removeWhere((entry) => remoteIds.contains(entry.id));
+    _lexicon.removeWhere((entry) => remoteIds.contains(entry.id));
+
+    for (final entry in remoteEntries.reversed) {
+      switch (entry.status) {
+        case EntryStatus.verified:
+          _approvedEntries.insert(0, entry);
+          _lexicon.insert(0, entry);
+        case EntryStatus.pending:
+          _pendingReviewQueue.insert(0, entry);
+        case EntryStatus.rejected:
+          _rejectedEntries.insert(0, entry);
+      }
+    }
+
+    _rebuildSearchIndex();
+    notifyListeners();
   }
 
   void _rebuildSearchIndex() {
@@ -376,6 +418,7 @@ class AppState extends ChangeNotifier {
     );
     _isSignedIn = true;
     notifyListeners();
+    syncCommunityFromFirebase();
   }
 
   Future<UserRole?> signInWithEmailPassword({
@@ -403,6 +446,7 @@ class AppState extends ChangeNotifier {
           _isSignedIn = true;
           showToast('Signed in as ${res.name}.');
           notifyListeners();
+          syncCommunityFromFirebase();
           return res.role;
         }
       } catch (e) {
@@ -445,6 +489,7 @@ class AppState extends ChangeNotifier {
           _isSignedIn = true;
           showToast('Account created for ${res.name}.');
           notifyListeners();
+          syncCommunityFromFirebase();
           return true;
         }
       } catch (e) {
@@ -473,6 +518,7 @@ class AppState extends ChangeNotifier {
         _isSignedIn = true;
         showToast('Signed in with Google as ${res.name}.');
         notifyListeners();
+        syncCommunityFromFirebase();
         return res.role;
       } catch (e) {
         showToast('Google sign-in failed: $e');
@@ -495,6 +541,8 @@ class AppState extends ChangeNotifier {
   }
 
   void signOut() {
+    unawaited(_communitySubscription?.cancel());
+    _communitySubscription = null;
     FirebaseService.signOut();
     _isSignedIn = false;
     _currentUser = _currentUser.copyWith(
