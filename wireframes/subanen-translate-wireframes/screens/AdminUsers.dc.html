@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin users and roles</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #1F4D3A;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch">
+
+  <aside style="flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;border-right:0;padding:24px 16px;display:flex;flex-direction:column;gap:24px">
+    <div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+      <div aria-hidden="true" style="width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-family:'DM Sans',system-ui,sans-serif;font-size:20px;font-weight:700">S</div>
+      <span style="font-size:16px;font-weight:700">Subanen Translate</span>
+    </div>
+    <nav aria-label="Admin" style="display:flex;flex-direction:column;gap:4px">
+      <div style="padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8">Admin console</div>
+      <a href="AdminOverview.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;font-size:15px;font-weight:500">Overview</a>
+      <div aria-current="page" style="min-height:44px;padding:0 12px;border-radius:10px;background:#1F4D3A;color:#FFFFFF;box-shadow:inset 3px 0 0 #C4622D;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:700">
+        <span>Users &amp; roles</span>
+        <sc-if value="{{hasPending}}" hint-placeholder-val="{{ true }}">
+          <span style="min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700">{{pendingCount}}</span>
+        </sc-if>
+      </div>
+      <a href="AdminRecordings.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Recordings &amp; consent</a>
+      <a href="AdminAudit.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Audit log</a>
+      <a href="AdminSettings.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Settings</a>
+    </nav>
+    <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+        <div aria-hidden="true" style="width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700">A</div>
+        <div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Admin</span><span style="font-size:13px;color:#9DB5A8">Administrator</span></div>
+      </div>
+      <a href="Main.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">Sign out</a>
+    </div>
+  </aside>
+
+  <main style="flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+      <h1 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700">Users &amp; roles</h1>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+        <input type="search" aria-label="Search users" placeholder="Search" value="{{q}}" onChange="{{onQ}}" style="height:44px;width:240px;max-width:100%;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;background:#FFFFFF;color:#163A2B">
+        <button onClick="{{invite}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#C4622D;color:#FFFFFF;font-size:14px;font-weight:700">+ Invite user</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="6">
+        <button aria-pressed="{{t.selected}}" onClick="{{t.pick}}" style="min-height:40px;padding:0 14px;border-radius:999px;border-width:1.5px;border-style:solid;font-size:14px;font-weight:600;{{t.dyn}}">{{t.name}}</button>
+      </sc-for>
+    </div>
+
+    <section aria-label="Users" style="background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;overflow:hidden">
+      <div style="overflow-x:auto">
+        <div style="min-width:780px">
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 20px;background:#FAF6EE;font-size:12px;font-weight:700;letter-spacing:.06em;color:#5F6763">
+            <span style="flex:1 1 0">USER</span><span style="width:110px">ROLE</span><span style="width:100px">STATUS</span><span style="width:90px">JOINED</span><span style="width:210px">ACTIONS</span>
+          </div>
+          <sc-for list="{{rows}}" as="u" hint-placeholder-count="8">
+            <div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 20px;border-top:1px solid #EFE9DC">
+              <span style="flex:1 1 0;min-width:0;display:flex;align-items:center;gap:12px">
+                <span aria-hidden="true" style="flex:none;width:40px;height:40px;border-radius:999px;background:#E3F0E7;color:#1F4D3A;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700">{{u.initial}}</span>
+                <span style="display:flex;flex-direction:column;min-width:0"><span style="font-size:15px;font-weight:700">{{u.name}}</span><span style="font-size:13px;color:#5F6763">{{u.email}}</span></span>
+              </span>
+              <span style="width:110px;font-size:14px">{{u.role}}</span>
+              <span style="width:100px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;{{u.statusDyn}}">{{u.status}}</span></span>
+              <span style="width:90px;font-size:14px;color:#3B4A43">{{u.joined}}</span>
+              <span style="width:210px;display:flex;gap:8px">
+                <button onClick="{{u.a1Pick}}" style="flex:1;min-height:44px;border-radius:10px;border-width:1.5px;border-style:solid;font-size:14px;font-weight:700;{{u.a1Dyn}}">{{u.a1Label}}</button>
+                <button onClick="{{u.a2Pick}}" style="flex:1;min-height:44px;border-radius:10px;border-width:1.5px;border-style:solid;font-size:14px;font-weight:700;{{u.a2Dyn}}">{{u.a2Label}}</button>
+              </span>
+            </div>
+          </sc-for>
+          <sc-if value="{{noRows}}" hint-placeholder-val="{{ false }}">
+            <div style="padding:32px 20px;border-top:1px solid #EFE9DC;text-align:center;font-size:15px;color:#5F6763">No users match this view.</div>
+          </sc-if>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;border-top:1px solid #EFE9DC">
+        <span style="font-size:14px;color:#3B4A43">{{showing}}</span>
+        <div style="display:flex;gap:8px">
+          <button onClick="{{prevPage}}" style="min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#5F6763;font-size:14px;font-weight:600{{prevDyn}}">Previous</button>
+          <button onClick="{{nextPage}}" style="min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#1F4D3A;color:#FFFFFF;font-size:14px;font-weight:700{{nextDyn}}">Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <sc-if value="{{showInvite}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:rgba(22,58,43,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div role="dialog" aria-label="Invite user" style="width:100%;max-width:460px;background:#FFFFFF;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="margin:0;font-size:22px;font-weight:700">Invite user</h2>
+        <div style="display:flex;flex-direction:column;gap:6px"><label for="ie" style="font-size:14px;font-weight:600">Email</label><input id="ie" type="email" placeholder="name@example.com" value="{{invEmail}}" onChange="{{onInvEmail}}" style="height:48px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:15px;color:#163A2B;width:100%"></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:14px;font-weight:600">Role</span>
+          <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{invRoles}}" as="o" hint-placeholder-count="4"><button aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600;{{o.dyn}}">{{o.name}}</button></sc-for></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px">
+          <button onClick="{{closeModal}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700">Cancel</button>
+          <button onClick="{{sendInvite}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#C4622D;color:#FFFFFF;font-size:14px;font-weight:700">Send invite</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{showEdit}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:rgba(22,58,43,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div role="dialog" aria-label="Edit user" style="width:100%;max-width:460px;background:#FFFFFF;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="margin:0;font-size:22px;font-weight:700">Edit {{editName}}</h2>
+        <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:14px;font-weight:600">Role</span>
+          <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{editRoles}}" as="o" hint-placeholder-count="4"><button aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600;{{o.dyn}}">{{o.name}}</button></sc-for></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px">
+          <button onClick="{{closeModal}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700">Cancel</button>
+          <button onClick="{{saveEdit}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#C4622D;color:#FFFFFF;font-size:14px;font-weight:700">Save changes</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4">{{toast}}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      users: [
+        { id: 'A', name: 'User Name A', role: 'Admin', status: 'Active', joined: 'Sep 2026' },
+        { id: 'B', name: 'User Name B', role: 'Reviewer', status: 'Pending', joined: 'Nov 2026' },
+        { id: 'C', name: 'User Name C', role: 'Contributor', status: 'Active', joined: 'Oct 2026' },
+        { id: 'D', name: 'User Name D', role: 'Reviewer', status: 'Pending', joined: 'Nov 2026' },
+        { id: 'E', name: 'User Name E', role: 'Learner', status: 'Active', joined: 'Oct 2026' },
+        { id: 'F', name: 'User Name F', role: 'Contributor', status: 'Pending', joined: 'Nov 2026' },
+        { id: 'G', name: 'User Name G', role: 'Learner', status: 'Active', joined: 'Sep 2026' },
+        { id: 'H', name: 'User Name H', role: 'Reviewer', status: 'Active', joined: 'Sep 2026' },
+        { id: 'I', name: 'User Name I', role: 'Learner', status: 'Active', joined: 'Aug 2026' },
+        { id: 'J', name: 'User Name J', role: 'Contributor', status: 'Active', joined: 'Aug 2026' },
+        { id: 'K', name: 'User Name K', role: 'Learner', status: 'Active', joined: 'Aug 2026' }
+      ],
+      filter: 'All', q: '', removed: 0, modal: '', invEmail: '', invRole: 'Learner', editId: '', editRole: 'Learner', page: 1, toast: ''
+    };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  setStatus(id, status, msg) {
+    this.setState({ users: this.state.users.map((u) => u.id === id ? Object.assign({}, u, { status: status }) : u) });
+    this.flash(msg);
+  }
+  renderVals() {
+    const s = this.state;
+    const pending = s.users.filter((u) => u.status === 'Pending').length;
+    const needle = s.q.trim().toLowerCase();
+    const roleOf = { Learners: 'Learner', Contributors: 'Contributor', Reviewers: 'Reviewer', Admins: 'Admin' };
+    const vis = s.users.filter((u) => {
+      const okTab = s.filter === 'All' || (s.filter === 'Pending approval' && u.status === 'Pending') || roleOf[s.filter] === u.role;
+      const okQ = needle === '' || u.name.toLowerCase().indexOf(needle) >= 0 || u.role.toLowerCase().indexOf(needle) >= 0;
+      return okTab && okQ;
+    });
+    const pages = Math.max(1, Math.ceil(vis.length / 8));
+    const pg = Math.min(s.page, pages);
+    const pageRows = vis.slice((pg - 1) * 8, pg * 8);
+    const primary = (c) => 'background:' + c + ';color:#FFFFFF;border-color:' + c + ';';
+    const outline = (c) => 'background:#FFFFFF;color:' + c + ';border-color:' + c + ';';
+    const statusStyle = {
+      Active: 'background:#E3F0E7;color:#256B45;',
+      Pending: 'background:#FFF3D6;color:#7A4B00;',
+      Suspended: 'background:#FBE3E3;color:#8A1F1F;'
+    };
+    const soon = (n) => () => this.flash(n + ' is not designed yet.');
+    const tabNames = ['All', 'Learners', 'Contributors', 'Reviewers', 'Admins', 'Pending approval'];
+    return {
+      q: s.q,
+      onQ: (e) => this.setState({ q: e.target.value, page: 1 }),
+      invite: () => this.setState({ modal: 'invite', invEmail: '', invRole: 'Learner' }),
+      showInvite: s.modal === 'invite',
+      showEdit: s.modal === 'edit',
+      editName: (s.users.find((u) => u.id === s.editId) || { name: '' }).name,
+      invEmail: s.invEmail,
+      onInvEmail: (e) => this.setState({ invEmail: e.target.value }),
+      invRoles: ['Learner', 'Contributor', 'Reviewer', 'Admin'].map((n) => ({ name: n, on: s.invRole === n, pick: () => this.setState({ invRole: n }), dyn: s.invRole === n ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : '' })),
+      editRoles: ['Learner', 'Contributor', 'Reviewer', 'Admin'].map((n) => ({ name: n, on: s.editRole === n, pick: () => this.setState({ editRole: n }), dyn: s.editRole === n ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : '' })),
+      closeModal: () => this.setState({ modal: '' }),
+      sendInvite: () => {
+        const st = this.state;
+        if (st.invEmail.indexOf('@') < 1) { this.flash('Enter a valid email address.'); return; }
+        const id = String.fromCharCode(65 + (st.users.length % 26));
+        const u = { id: id, name: st.invEmail.split('@')[0], email: st.invEmail, role: st.invRole, status: 'Pending', joined: 'Nov 2026' };
+        this.setState({ users: st.users.concat([u]), modal: '', filter: 'All', q: '', page: Math.ceil((st.users.length + 1) / 8) });
+        this.flash('Invitation sent to ' + st.invEmail + '.');
+      },
+      saveEdit: () => {
+        const st = this.state;
+        this.setState({ users: st.users.map((u) => u.id === st.editId ? Object.assign({}, u, { role: st.editRole }) : u), modal: '' });
+        this.flash('Role updated to ' + st.editRole + '.');
+      },
+      pendingCount: pending,
+      hasPending: pending > 0,
+      tabs: tabNames.map((n) => ({
+        name: n === 'Pending approval' ? 'Pending approval · ' + pending : n,
+        selected: n === s.filter,
+        pick: () => this.setState({ filter: n, page: 1 }),
+        dyn: n === s.filter
+          ? 'background:#1F4D3A;color:#FFFFFF;border-color:#1F4D3A;'
+          : 'background:#FFFFFF;color:#163A2B;border-color:#D9D0BE;'
+      })),
+      rows: pageRows.map((u) => {
+        const isPending = u.status === 'Pending';
+        const isSuspended = u.status === 'Suspended';
+        const row = {
+          initial: u.id,
+          name: u.name,
+          email: u.email || 'user@email.com',
+          role: u.role,
+          status: u.status,
+          statusDyn: statusStyle[u.status],
+          joined: u.joined
+        };
+        if (isPending) {
+          row.a1Label = 'Approve';
+          row.a1Dyn = primary('#256B45');
+          row.a1Pick = () => this.setStatus(u.id, 'Active', u.name + ' approved as ' + u.role + '.');
+          row.a2Label = 'Decline';
+          row.a2Dyn = outline('#A32424');
+          row.a2Pick = () => {
+            this.setState({ users: this.state.users.filter((x) => x.id !== u.id), removed: this.state.removed + 1 });
+            this.flash(u.name + ' declined.');
+          };
+        } else {
+          row.a1Label = 'Edit';
+          row.a1Dyn = outline('#1F4D3A');
+          row.a1Pick = () => this.setState({ modal: 'edit', editId: u.id, editRole: u.role });
+          row.a2Label = isSuspended ? 'Reinstate' : 'Suspend';
+          row.a2Dyn = isSuspended ? outline('#256B45') : outline('#A32424');
+          row.a2Pick = () => isSuspended
+            ? this.setStatus(u.id, 'Active', u.name + ' reinstated.')
+            : this.setStatus(u.id, 'Suspended', u.name + ' suspended.');
+        }
+        return row;
+      }),
+      noRows: vis.length === 0,
+      showing: vis.length === 0 ? 'No users' : 'Showing ' + ((pg - 1) * 8 + 1) + '–' + Math.min(pg * 8, vis.length) + ' of ' + vis.length + ' users',
+      prevPage: () => { if (pg > 1) this.setState({ page: pg - 1 }); },
+      nextPage: () => { if (pg < pages) this.setState({ page: pg + 1 }); },
+      prevDyn: pg > 1 ? '' : 'opacity:.45;',
+      nextDyn: pg < pages ? '' : 'opacity:.45;',
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

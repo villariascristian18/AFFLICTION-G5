@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reviewer dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #1F4D3A;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch">
+
+  <aside style="flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;border-right:0;padding:24px 16px;display:flex;flex-direction:column;gap:24px">
+    <div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+      <div aria-hidden="true" style="width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-family:'DM Sans',system-ui,sans-serif;font-size:20px;font-weight:700">S</div>
+      <span style="font-size:16px;font-weight:700">Subanen Translate</span>
+    </div>
+    <nav aria-label="Reviewer" style="display:flex;flex-direction:column;gap:4px">
+      <div style="padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8">Reviewer workspace</div>
+      <div aria-current="page" style="min-height:44px;padding:0 12px;border-radius:10px;background:#1F4D3A;color:#FFFFFF;box-shadow:inset 3px 0 0 #C4622D;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:700">
+        <span>Review queue</span>
+        <span style="min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700">{{pending}}</span>
+      </div>
+      <a href="ReviewerApproved.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Approved</a>
+      <a href="ReviewerRejected.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Rejected</a>
+      <a href="ReviewerContributors.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Contributors</a>
+      <a href="ReviewerSettings.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0">Settings</a>
+    </nav>
+    <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+        <div aria-hidden="true" style="width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700">R</div>
+        <div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Reviewer</span><span style="font-size:13px;color:#9DB5A8">Subanen speaker</span></div>
+      </div>
+      <a href="Main.dc.html" style="min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">Sign out</a>
+    </div>
+  </aside>
+
+  <main style="flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+      <h1 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700">Review queue</h1>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+        <input type="search" aria-label="Search entries or contributors" placeholder="Search entries or contributors" value="{{q}}" onChange="{{onQ}}" style="height:44px;width:260px;max-width:100%;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;background:#FFFFFF;color:#163A2B">
+        <button onClick="{{newEntry}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#C4622D;color:#FFFFFF;font-size:14px;font-weight:700">+ New entry</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      <div style="flex:1 1 150px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:#5F6763">Pending review</span><span style="font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700;color:#C4622D">{{pending}}</span></div>
+      <div style="flex:1 1 150px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:#5F6763">AI suggestions</span><span style="font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700;color:#C4622D">{{aiCount}}</span></div>
+      <div style="flex:1 1 150px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:#5F6763">Approved today</span><span style="font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700;color:#256B45">{{approved}}</span></div>
+      <div style="flex:1 1 150px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:#5F6763">Contributors</span><span style="font-family:'DM Sans',system-ui,sans-serif;font-size:30px;font-weight:700">9</span></div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+      <section aria-label="Pending entries" style="flex:1.6 1 480px;min-width:0;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;overflow:hidden">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px">
+          <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+            <button aria-pressed="{{t.selected}}" onClick="{{t.pick}}" style="min-height:40px;padding:0 14px;border-radius:999px;border-width:1.5px;border-style:solid;font-size:14px;font-weight:600;{{t.dyn}}">{{t.name}}</button>
+          </sc-for>
+        </div>
+        <div style="overflow-x:auto">
+          <div style="min-width:520px">
+            <div style="display:flex;align-items:center;gap:12px;padding:8px 16px;background:#FAF6EE;border-top:1px solid #E4DDCF;font-size:12px;font-weight:700;letter-spacing:.06em;color:#5F6763">
+              <span style="flex:1 1 0">ENTRY</span><span style="width:130px">TYPE</span><span style="width:120px">SUBMITTED BY</span><span style="width:48px;text-align:right">AGE</span>
+            </div>
+            <sc-for list="{{rows}}" as="row" hint-placeholder-count="8">
+              <button aria-pressed="{{row.selected}}" onClick="{{row.pick}}" style="display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 16px;border:0;border-top:1px solid #EFE9DC;text-align:left;color:#163A2B;{{row.dyn}}">
+                <span style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:700">{{row.title}}</span><span style="font-size:13px;color:#5F6763">{{row.sub}}</span></span>
+                <span style="width:130px"><span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;{{row.typeDyn}}">{{row.typeLabel}}</span></span>
+                <span style="width:120px;font-size:14px">{{row.by}}</span>
+                <span style="width:48px;text-align:right;font-size:14px;color:#5F6763">{{row.age}}</span>
+              </button>
+            </sc-for>
+            <sc-if value="{{noRows}}" hint-placeholder-val="{{ false }}">
+              <div style="padding:28px 16px;border-top:1px solid #EFE9DC;text-align:center;font-size:15px;color:#5F6763">No entries match. Try another tab or search.</div>
+            </sc-if>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Reviewing" style="flex:1 1 340px;min-width:0;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px">
+        <sc-if value="{{hasSel}}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#A8501F">Reviewing</span>
+            <h2 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:24px;line-height:1.15;font-weight:700">{{selTitle}}</h2>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;{{selTypeDyn}}">{{selTypeLabel}}</span>
+              <span style="font-size:13px;color:#5F6763">Submitted {{selAge}} ago</span>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="font-size:13px;font-weight:700">Filipino translation</span>
+            <sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+              <textarea aria-label="Filipino translation" rows="2" value="{{selFil}}" onChange="{{onFil}}" style="border:1.5px solid #1F4D3A;border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;line-height:1.4;resize:none;color:#163A2B;background:#FFFFFF;width:100%"></textarea>
+            </sc-if>
+            <sc-if value="{{notEditing}}" hint-placeholder-val="{{ true }}">
+              <div style="background:#FAF6EE;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.4">{{selFil}}</div>
+            </sc-if>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="font-size:13px;font-weight:700">English translation</span>
+            <sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+              <textarea aria-label="English translation" rows="2" value="{{selEng}}" onChange="{{onEng}}" style="border:1.5px solid #1F4D3A;border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;line-height:1.4;resize:none;color:#163A2B;background:#FFFFFF;width:100%"></textarea>
+            </sc-if>
+            <sc-if value="{{notEditing}}" hint-placeholder-val="{{ true }}">
+              <div style="background:#FAF6EE;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.4">{{selEng}}</div>
+            </sc-if>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="font-size:13px;font-weight:700">Audio</span>
+            <sc-if value="{{selHasAudio}}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;align-items:center;gap:12px;background:#E3F0E7;border-radius:12px;padding:6px 14px 6px 6px">
+                <button aria-label="{{playLabel}}" aria-pressed="{{playing}}" onClick="{{togglePlay}}" style="flex:none;width:44px;height:44px;border-radius:999px;border:0;background:#C4622D;display:flex;align-items:center;justify-content:center">
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF"><path d="{{playPath}}"/></svg>
+                </button>
+                <div style="flex:1;height:6px;border-radius:999px;background:#FFFFFF;overflow:hidden"><div style="height:100%;background:#C4622D;border-radius:999px;{{barDyn}}"></div></div>
+                <span style="font-size:13px;font-weight:600;color:#2F4A3E">0:02</span>
+              </div>
+            </sc-if>
+            <sc-if value="{{selNoAudio}}" hint-placeholder-val="{{ false }}">
+              <div style="border:1.5px dashed #D9D0BE;border-radius:12px;padding:12px 14px;font-size:14px;color:#5F6763">No recording yet.</div>
+            </sc-if>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label for="notes" style="font-size:13px;font-weight:700">Reviewer notes</label>
+            <textarea id="notes" rows="2" placeholder="Add a correction or comment (optional)" value="{{notes}}" onChange="{{onNotes}}" style="border:1.5px solid #D9D0BE;border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.4;resize:none;color:#163A2B;background:#FFFFFF;width:100%"></textarea>
+          </div>
+
+          <p style="margin:0;font-size:13px;color:#5F6763">Approved entries are marked “Verified”</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button onClick="{{approve}}" style="flex:1.3 1 110px;min-height:48px;border-radius:12px;border:0;background:#256B45;color:#FFFFFF;font-size:15px;font-weight:700">Approve</button>
+            <button aria-pressed="{{editing}}" onClick="{{toggleEdit}}" style="flex:1 1 90px;min-height:48px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:15px;font-weight:700">{{editLabel}}</button>
+            <button onClick="{{reject}}" style="flex:1 1 90px;min-height:48px;border-radius:12px;border:1.5px solid #A32424;background:#FFFFFF;color:#A32424;font-size:15px;font-weight:700">Reject</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{noSel}}" hint-placeholder-val="{{ false }}">
+          <div style="padding:36px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+            <div aria-hidden="true" style="width:56px;height:56px;border-radius:999px;background:#E3F0E7;display:flex;align-items:center;justify-content:center">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#256B45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>
+            </div>
+            <span style="font-size:17px;font-weight:700">Nothing selected</span>
+            <span style="font-size:14px;line-height:1.5;color:#5F6763">Pick an entry from the queue to review it.</span>
+          </div>
+        </sc-if>
+      </section>
+    </div>
+  </main>
+
+  <sc-if value="{{showNew}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:rgba(22,58,43,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div role="dialog" aria-label="New entry" style="width:100%;max-width:460px;background:#FFFFFF;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px">
+        <h2 style="margin:0;font-size:22px;font-weight:700">New entry</h2>
+        <div style="display:flex;flex-direction:column;gap:6px"><label for="ns" style="font-size:14px;font-weight:600">Subanen word or phrase *</label><input id="ns" value="{{nSub}}" onChange="{{onNSub}}" style="height:48px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:15px;color:#163A2B;width:100%"></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><label for="nf" style="font-size:14px;font-weight:600">Filipino translation *</label><input id="nf" value="{{nFil}}" onChange="{{onNFil}}" style="height:48px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:15px;color:#163A2B;width:100%"></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><label for="ne" style="font-size:14px;font-weight:600">English translation *</label><input id="ne" value="{{nEng}}" onChange="{{onNEng}}" style="height:48px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:15px;color:#163A2B;width:100%"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px">
+          <button onClick="{{closeNew}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700">Cancel</button>
+          <button onClick="{{addNew}}" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#C4622D;color:#FFFFFF;font-size:14px;font-weight:700">Add to queue</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4">{{toast}}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      items: [
+        { id: 1, title: 'Sample word', sub: 'Filipino / English', kind: 'Contributor', by: 'Contributor A', age: '2h', fil: 'Filipino text', eng: 'English text', audio: true },
+        { id: 2, title: 'Sample phrase to translate', sub: 'Needs review', kind: 'AI', by: 'Model', age: '3h', fil: 'Filipino text suggested by model', eng: 'English text suggested by model', audio: false },
+        { id: 3, title: 'Another sample word', sub: 'Filipino / English', kind: 'Contributor', by: 'Contributor B', age: '5h', fil: 'Filipino text', eng: 'English text', audio: true },
+        { id: 4, title: 'Sample greeting phrase', sub: 'Needs review', kind: 'AI', by: 'Model', age: '1d', fil: 'Filipino text suggested by model', eng: 'English text suggested by model', audio: false },
+        { id: 5, title: 'Sample word 4', sub: 'Filipino / English', kind: 'Contributor', by: 'Contributor C', age: '1d', fil: 'Filipino text', eng: 'English text', audio: true },
+        { id: 6, title: 'Sample phrase 5', sub: 'Needs review', kind: 'AI', by: 'Model', age: '2d', fil: 'Filipino text suggested by model', eng: 'English text suggested by model', audio: false },
+        { id: 7, title: 'Sample word 6', sub: 'Filipino / English', kind: 'Contributor', by: 'Contributor A', age: '3d', fil: 'Filipino text', eng: 'English text', audio: true },
+        { id: 8, title: 'Sample word 7', sub: 'Filipino / English', kind: 'Contributor', by: 'Contributor D', age: '3d', fil: 'Filipino text', eng: 'English text', audio: true }
+      ],
+      sel: 2, filter: 'All', q: '', editing: false, newOpen: false, nSub: '', nFil: '', nEng: '', notes: '', playing: false,
+      approved: 12, aiDone: 0, done: 0, toast: ''
+    };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  visible(items, filter, q) {
+    const needle = q.trim().toLowerCase();
+    return items.filter((it) => {
+      const okTab = filter === 'All' || (filter === 'Contributor entries' && it.kind === 'Contributor') || (filter === 'AI suggestions' && it.kind === 'AI');
+      const okQ = needle === '' || it.title.toLowerCase().indexOf(needle) >= 0 || it.by.toLowerCase().indexOf(needle) >= 0;
+      return okTab && okQ;
+    });
+  }
+  resolve(approve) {
+    const s = this.state;
+    const cur = s.items.find((it) => it.id === s.sel);
+    if (!cur) return;
+    const vis = this.visible(s.items, s.filter, s.q);
+    const idx = vis.findIndex((it) => it.id === s.sel);
+    const remVis = vis.filter((it) => it.id !== s.sel);
+    const next = remVis.length ? remVis[Math.min(idx, remVis.length - 1)].id : null;
+    this.setState({
+      items: s.items.filter((it) => it.id !== s.sel),
+      sel: next,
+      editing: false,
+      notes: '',
+      playing: false,
+      approved: s.approved + (approve ? 1 : 0),
+      aiDone: s.aiDone + (cur.kind === 'AI' ? 1 : 0),
+      done: s.done + 1
+    });
+    this.flash(approve ? '“' + cur.title + '” approved and marked Verified.' : '“' + cur.title + '” rejected.');
+  }
+  setField(field, value) {
+    this.setState({ items: this.state.items.map((it) => it.id === this.state.sel ? Object.assign({}, it, { [field]: value }) : it) });
+  }
+  renderVals() {
+    const s = this.state;
+    const vis = this.visible(s.items, s.filter, s.q);
+    const cur = s.items.find((it) => it.id === s.sel) || null;
+    const isAi = cur && cur.kind === 'AI';
+    const aiBadge = 'background:#FFF3D6;color:#7A4B00;';
+    const coBadge = 'background:#F6E8E1;color:#8F3F12;';
+    const soon = (n) => () => this.flash(n + ' is not designed yet.');
+    return {
+      pending: 24 - s.done,
+      aiCount: 18 - s.aiDone,
+      approved: s.approved,
+      q: s.q,
+      onQ: (e) => this.setState({ q: e.target.value }),
+      newEntry: () => this.setState({ newOpen: true }),
+      showNew: s.newOpen,
+      nSub: s.nSub, nFil: s.nFil, nEng: s.nEng,
+      onNSub: (e) => this.setState({ nSub: e.target.value }),
+      onNFil: (e) => this.setState({ nFil: e.target.value }),
+      onNEng: (e) => this.setState({ nEng: e.target.value }),
+      closeNew: () => this.setState({ newOpen: false, nSub: '', nFil: '', nEng: '' }),
+      addNew: () => {
+        const st = this.state;
+        if (!st.nSub.trim() || !st.nFil.trim() || !st.nEng.trim()) { this.flash('Fill in the Subanen word and both translations.'); return; }
+        const id = st.items.reduce((m, it) => Math.max(m, it.id), 0) + 1;
+        const item = { id: id, title: st.nSub.trim(), sub: 'Filipino / English', kind: 'Contributor', by: 'Reviewer (you)', age: 'now', fil: st.nFil.trim(), eng: st.nEng.trim(), audio: false };
+        this.setState({ items: [item].concat(st.items), sel: id, filter: 'All', q: '', newOpen: false, nSub: '', nFil: '', nEng: '' });
+        this.flash('“' + item.title + '” added to the queue.');
+      },
+      tabs: ['All', 'Contributor entries', 'AI suggestions'].map((n) => ({
+        name: n,
+        selected: n === s.filter,
+        pick: () => this.setState({ filter: n }),
+        dyn: n === s.filter
+          ? 'background:#1F4D3A;color:#FFFFFF;border-color:#1F4D3A;'
+          : 'background:#FFFFFF;color:#163A2B;border-color:#D9D0BE;'
+      })),
+      rows: vis.map((it) => ({
+        title: it.title,
+        sub: it.sub,
+        by: it.by,
+        age: it.age,
+        typeLabel: it.kind === 'AI' ? 'AI suggestion' : 'Contributor',
+        typeDyn: it.kind === 'AI' ? aiBadge : coBadge,
+        selected: it.id === s.sel,
+        dyn: it.id === s.sel ? 'background:#FFF7E6;box-shadow:inset 3px 0 0 #C4622D;' : 'background:#FFFFFF;',
+        pick: () => this.setState({ sel: it.id, editing: false, notes: '', playing: false })
+      })),
+      noRows: vis.length === 0,
+      hasSel: !!cur,
+      noSel: !cur,
+      selTitle: cur ? cur.title : '',
+      selAge: cur ? cur.age : '',
+      selTypeLabel: isAi ? 'AI suggestion' : 'Contributor entry',
+      selTypeDyn: isAi ? aiBadge : coBadge,
+      selFil: cur ? cur.fil : '',
+      selEng: cur ? cur.eng : '',
+      onFil: (e) => this.setField('fil', e.target.value),
+      onEng: (e) => this.setField('eng', e.target.value),
+      editing: s.editing,
+      notEditing: !s.editing,
+      editLabel: s.editing ? 'Save edit' : 'Edit',
+      toggleEdit: () => {
+        if (this.state.editing) this.flash('Edit saved. Approve to publish it as Verified.');
+        this.setState({ editing: !this.state.editing });
+      },
+      selHasAudio: !!(cur && cur.audio),
+      selNoAudio: !!(cur && !cur.audio),
+      playing: s.playing,
+      playLabel: s.playing ? 'Pause recording' : 'Play recording',
+      playPath: s.playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M8 5v14l11-7z',
+      barDyn: s.playing ? 'width:70%;' : 'width:0%;',
+      togglePlay: () => this.setState({ playing: !this.state.playing }),
+      notes: s.notes,
+      onNotes: (e) => this.setState({ notes: e.target.value }),
+      approve: () => this.resolve(true),
+      reject: () => this.resolve(false),
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

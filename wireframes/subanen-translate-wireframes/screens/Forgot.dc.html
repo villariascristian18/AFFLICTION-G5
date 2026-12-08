@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forgot password</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.app{position:relative;width:390px;height:844px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.hd{flex:none;display:flex;align-items:center;gap:8px;background:#163A2B;color:#FFFFFF;padding:20px 12px 18px}
+.hd h1{margin:0;font-size:24px;font-weight:700}
+.back{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+.sc{flex:1;overflow-y:auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+.btn{width:100%;min-height:52px;border-radius:999px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 18px}
+.btn.p{background:#1F4D3A;color:#FFFFFF}
+</style>
+</helmet>
+<div class="app">
+  <div class="hd">
+    <a class="back" href="Main.dc.html" aria-label="Back to sign in"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></a>
+    <h1>Reset password</h1>
+  </div>
+  <div class="sc">
+    <sc-if value="{{notSent}}" hint-placeholder-val="{{ true }}">
+      <p style="margin:0;font-size:16px;line-height:1.5;color:#3B4A43">Enter the email you registered with and we will send you a link to choose a new password.</p>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <label for="email" style="font-size:14px;font-weight:600">Email</label>
+        <input id="email" type="email" placeholder="you@example.com" value="{{email}}" onChange="{{onEmail}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+      </div>
+      <button class="btn p" onClick="{{send}}">Send reset link</button>
+      <a class="btn" href="Main.dc.html">Back to sign in</a>
+    </sc-if>
+    <sc-if value="{{sent}}" hint-placeholder-val="{{ false }}">
+      <div style="background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;padding:28px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+        <div aria-hidden="true" style="width:56px;height:56px;border-radius:999px;background:#E3F0E7;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#256B45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
+        <h2 style="margin:0;font-size:22px;font-weight:700">Check your email</h2>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:#3B4A43">{{sentText}}</p>
+        <a class="btn p" href="Main.dc.html" style="margin-top:6px">Back to sign in</a>
+        <button class="btn" onClick="{{resend}}">{{resendLabel}}</button>
+      </div>
+    </sc-if>
+  </div>
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;left:20px;right:20px;bottom:28px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px">{{toast}}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { email: '', sent: false, resent: 0, toast: '' };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2400);
+  }
+  renderVals() {
+    const s = this.state;
+    return {
+      email: s.email,
+      onEmail: (e) => this.setState({ email: e.target.value }),
+      sent: s.sent,
+      notSent: !s.sent,
+      send: () => {
+        if (this.state.email.indexOf('@') > 0) this.setState({ sent: true });
+        else this.flash('Enter a valid email address.');
+      },
+      sentText: 'If an account exists for ' + (s.email || 'that address') + ', a reset link is on its way.',
+      resendLabel: s.resent > 0 ? 'Sent again (' + s.resent + ')' : 'Resend link',
+      resend: () => {
+        this.setState({ resent: this.state.resent + 1 });
+        this.flash('Reset link sent again.');
+      },
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

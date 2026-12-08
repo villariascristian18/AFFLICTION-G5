@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phrasebook</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.app{position:relative;width:390px;height:844px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.hd{flex:none;display:flex;align-items:center;gap:8px;background:#163A2B;color:#FFFFFF;padding:20px 12px 18px}
+.hd h1{margin:0;font-size:24px;font-weight:700}
+.back{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+.sc{flex:1;overflow-y:auto;padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
+.card{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;overflow:hidden}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600;display:flex;align-items:center}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5F6763}
+.sm{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.tabs{flex:none;display:flex;border-top:1px solid #E4DDCF;background:#FFFFFF;padding:4px 8px 8px}
+.tab{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:#5F6763}
+.tab.on{color:#1F4D3A;font-weight:700}
+</style>
+</helmet>
+<div class="app">
+  <div class="hd">
+    <a class="back" href="Home.dc.html" aria-label="Back to home"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></a>
+    <h1>Phrasebook</h1>
+  </div>
+  <div class="sc">
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+        <button class="chip" aria-pressed="{{c.on}}" onClick="{{c.pick}}" style="{{c.dyn}}">{{c.name}}</button>
+      </sc-for>
+    </div>
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+      <div class="card">
+        <button aria-expanded="{{r.open}}" onClick="{{r.toggle}}" style="width:100%;min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:none;border:0;text-align:left;color:#163A2B">
+          <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:700">{{r.title}}</span><span class="lbl">{{r.cat}}</span></span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5F6763" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="{{r.chev}}"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <sc-if value="{{r.open}}" hint-placeholder-val="{{ false }}">
+          <div style="border-top:1px solid #EFE9DC;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#FAF6EE">
+            <div style="display:flex;gap:16px">
+              <div style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="lbl">Filipino</span><span style="font-size:15px">Filipino text</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="lbl">English</span><span style="font-size:15px">English text</span></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <button class="sm" aria-pressed="{{r.playing}}" onClick="{{r.play}}">{{r.playLabel}}</button>
+              <button class="sm" aria-pressed="{{r.saved}}" onClick="{{r.save}}" style="{{r.saveDyn}}">{{r.saveLabel}}</button>
+              <a class="sm" href="ResultAI.dc.html">Look up</a>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+    <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><p style="margin:0;text-align:center;color:#5F6763;font-size:15px">No phrases in this category yet.</p></sc-if>
+  </div>
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;left:20px;right:20px;bottom:80px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px">{{toast}}</div>
+  </sc-if>
+  <nav class="tabs" aria-label="Main">
+    <a class="tab" href="Home.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</a>
+    <a class="tab on" href="Learn.dc.html" aria-current="page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>Learn</a>
+    <a class="tab" href="Contribute.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Contribute</a>
+    <a class="tab" href="Profile.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>Profile</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { cat: 'All', open: 0, saved: {}, playing: 0, toast: '' };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2200);
+  }
+  renderVals() {
+    const s = this.state;
+    const all = [
+      { id: 1, cat: 'Greetings', t: 'Sample greeting phrase' },
+      { id: 2, cat: 'Greetings', t: 'Sample phrase 2' },
+      { id: 3, cat: 'Market', t: 'Sample market phrase' },
+      { id: 4, cat: 'Family', t: 'Sample family phrase' },
+      { id: 5, cat: 'Travel', t: 'Sample travel phrase' },
+      { id: 6, cat: 'Market', t: 'Sample phrase 6' }
+    ];
+    const list = all.filter((p) => s.cat === 'All' || p.cat === s.cat);
+    return {
+      cats: ['All', 'Greetings', 'Market', 'Family', 'Travel'].map((n) => ({
+        name: n,
+        on: n === s.cat,
+        pick: () => this.setState({ cat: n, open: 0 }),
+        dyn: n === s.cat ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : ''
+      })),
+      rows: list.map((p) => {
+        const open = s.open === p.id;
+        const saved = !!s.saved[p.id];
+        const playing = s.playing === p.id;
+        return {
+          title: p.t,
+          cat: p.cat,
+          open: open,
+          chev: open ? 'transform:rotate(180deg);' : '',
+          toggle: () => this.setState({ open: open ? 0 : p.id, playing: 0 }),
+          playing: playing,
+          playLabel: playing ? 'Pause audio' : 'Play audio',
+          play: () => this.setState({ playing: playing ? 0 : p.id }),
+          saved: saved,
+          saveLabel: saved ? 'Saved' : 'Save phrase',
+          saveDyn: saved ? 'background:#1F4D3A;color:#FFFFFF;' : '',
+          save: () => {
+            const next = Object.assign({}, this.state.saved);
+            next[p.id] = !saved;
+            this.setState({ saved: next });
+            this.flash(saved ? 'Removed from saved phrases.' : 'Saved to your phrases.');
+          }
+        };
+      }),
+      empty: list.length === 0,
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

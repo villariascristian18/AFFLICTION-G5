@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contribute an entry</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #1F4D3A;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+  <div style="flex:none;display:flex;align-items:center;gap:8px;padding:20px 12px 4px">
+    <a href="Home.dc.html" aria-label="Back to home" style="width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#163A2B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+    </a>
+    <div style="display:flex;flex-direction:column;gap:2px">
+      <h1 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:24px;line-height:1.1;font-weight:700">Contribute an entry</h1>
+      <span style="font-size:13px;color:#5F6763">Step 1 of 2 • Entry details</span>
+    </div>
+  </div>
+
+  <div aria-hidden="true" style="flex:none;height:4px;margin:8px 20px 0;background:#E4DDCF;border-radius:999px;overflow:hidden"><div style="width:50%;height:100%;background:#C4622D"></div></div>
+  <div style="flex:1;overflow-y:auto;padding:12px 20px 20px;display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="sub" style="font-size:14px;font-weight:600">Subanen word or phrase *</label>
+      <input id="sub" type="text" placeholder="Type the Subanen word" value="{{subanen}}" onChange="{{onSubanen}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="fil" style="font-size:14px;font-weight:600">Filipino translation *</label>
+      <input id="fil" type="text" placeholder="Type the Filipino meaning" value="{{filipino}}" onChange="{{onFilipino}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="eng" style="font-size:14px;font-weight:600">English translation *</label>
+      <input id="eng" type="text" placeholder="Type the English meaning" value="{{english}}" onChange="{{onEnglish}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="ex" style="font-size:14px;font-weight:600">Example sentence</label>
+      <textarea id="ex" rows="3" placeholder="Use the word in a sentence (optional)" value="{{example}}" onChange="{{onExample}}" style="border:1.5px solid #D9D0BE;border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;line-height:1.4;background:#FFFFFF;color:#163A2B;width:100%;resize:none"></textarea>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:14px;font-weight:600">Record pronunciation</div>
+      <div style="display:flex;align-items:center;gap:14px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:10px 14px 10px 10px">
+        <button aria-label="{{micLabel}}" onClick="{{toggleMic}}" style="flex:none;width:52px;height:52px;border-radius:999px;border:0;display:flex;align-items:center;justify-content:center;{{micDyn}}">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <span style="flex:1;font-size:14px;line-height:1.4;color:#3B4A43">{{micHint}}</span>
+        <span style="font-size:15px;font-weight:700;color:#A8501F">{{micTime}}</span>
+      </div>
+    </div>
+
+    <label style="display:flex;align-items:flex-start;gap:12px;min-height:44px;background:#E3F0E7;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5;color:#163A2B">
+      <input id="consent" type="checkbox" checked="{{consent}}" onChange="{{toggleConsent}}" style="flex:none;width:24px;height:24px;margin:0;accent-color:#1F4D3A">
+      <span>I consent to my recording and entry being stored and reviewed by Subanen speakers before publication.</span>
+    </label>
+
+    <button onClick="{{submit}}" style="min-height:52px;border-radius:999px;border:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;{{submitDyn}}">Submit for review</button>
+  </div>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:absolute;left:20px;right:20px;bottom:80px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4">{{toast}}</div>
+  </sc-if>
+
+  <nav aria-label="Main" style="flex:none;display:flex;border-top:1px solid #E4DDCF;background:#FFFFFF;padding:4px 8px 8px">
+    <a href="Home.dc.html" style="flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:#5F6763">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search
+    </a>
+    <a href="Learn.dc.html" style="flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:#5F6763;background:none;border:0">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>Learn
+    </a>
+    <a href="Contribute.dc.html" aria-current="page" style="flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:700;color:#1F4D3A">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Contribute
+    </a>
+    <a href="Profile.dc.html" style="flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:#5F6763;background:none;border:0">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>Profile
+    </a>
+  </nav>
+
+  <sc-if value="{{submitted}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:rgba(43,29,23,.55);display:flex;align-items:flex-end">
+      <div role="dialog" aria-label="Entry submitted" style="width:100%;background:#FFFFFF;border-radius:24px 24px 0 0;padding:28px 24px 28px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
+        <div aria-hidden="true" style="width:56px;height:56px;border-radius:999px;background:#E3F0E7;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#256B45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>
+        </div>
+        <h2 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:24px;font-weight:700">Submitted for review</h2>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:#3B4A43">Thank you. Subanen speakers will review your entry before it is published as “Verified”.</p>
+        <a href="Home.dc.html" style="width:100%;min-height:52px;border-radius:999px;background:#1F4D3A;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-top:8px">Back to home</a>
+        <button onClick="{{addAnother}}" style="min-height:44px;background:none;border:0;color:#1F4D3A;font-size:15px;font-weight:700">Add another entry</button>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      subanen: '', filipino: '', english: '', example: '',
+      mic: 'idle', consent: false, submitted: false, toast: ''
+    };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2400);
+  }
+  renderVals() {
+    const s = this.state;
+    const filled = s.subanen.trim() && s.filipino.trim() && s.english.trim();
+    const ready = !!filled && s.consent;
+    const mic = s.mic;
+    return {
+      subanen: s.subanen,
+      filipino: s.filipino,
+      english: s.english,
+      example: s.example,
+      onSubanen: (e) => this.setState({ subanen: e.target.value }),
+      onFilipino: (e) => this.setState({ filipino: e.target.value }),
+      onEnglish: (e) => this.setState({ english: e.target.value }),
+      onExample: (e) => this.setState({ example: e.target.value }),
+      micLabel: mic === 'rec' ? 'Stop recording' : 'Start recording',
+      micDyn: mic === 'rec' ? 'background:#A32424;' : 'background:#C4622D;',
+      micHint: mic === 'idle' ? 'Tap the mic and say the word' : (mic === 'rec' ? 'Recording… tap to stop' : 'Clip recorded. Tap to re-record'),
+      micTime: mic === 'idle' ? '0:00' : (mic === 'rec' ? '0:01' : '0:03'),
+      toggleMic: () => this.setState({ mic: this.state.mic === 'rec' ? 'done' : 'rec' }),
+      consent: s.consent,
+      toggleConsent: () => this.setState({ consent: !this.state.consent }),
+      submitDyn: ready
+        ? 'background:#1F4D3A;color:#FFFFFF;'
+        : 'background:#E4DDCF;color:#5F6763;',
+      submit: () => {
+        if (ready) {
+          this.setState({ submitted: true });
+        } else if (!filled) {
+          this.flash('Add the Subanen word and both translations first.');
+        } else {
+          this.flash('Please give your consent to continue.');
+        }
+      },
+      addAnother: () => this.setState({
+        subanen: '', filipino: '', english: '', example: '', mic: 'idle', consent: false, submitted: false
+      }),
+      submitted: s.submitted,
+      soonLearn: () => this.flash('Learn is not designed yet.'),
+      soonProfile: () => this.flash('Profile is not designed yet.'),
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

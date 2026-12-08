@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learn words</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.app{position:relative;width:390px;height:844px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.hd{flex:none;display:flex;align-items:center;gap:8px;background:#163A2B;color:#FFFFFF;padding:20px 12px 18px}
+.hd h1{margin:0;font-size:24px;font-weight:700}
+.back{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center}
+.sc{flex:1;overflow-y:auto;padding:16px 20px 20px;display:flex;flex-direction:column;gap:14px}
+.card{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;padding:16px}
+.btn{width:100%;min-height:52px;border-radius:999px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 18px}
+.btn.p{background:#1F4D3A;color:#FFFFFF}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5F6763}
+.mut{color:#5F6763}
+.tabs{flex:none;display:flex;border-top:1px solid #E4DDCF;background:#FFFFFF;padding:4px 8px 8px}
+.tab{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:#5F6763}
+.tab.on{color:#1F4D3A;font-weight:700}
+</style>
+</helmet>
+<div class="app">
+  <div class="hd">
+    <a class="back" href="Home.dc.html" aria-label="Back to home"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></a>
+    <h1>Learn words</h1>
+  </div>
+  <div class="sc">
+    <sc-if value="{{inDeck}}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;align-items:center;justify-content:space-between"><span class="lbl">{{progress}}</span><span class="lbl">{{knownText}}</span></div>
+      <div style="height:6px;border-radius:999px;background:#E4DDCF;overflow:hidden"><div style="height:100%;background:#C4622D;{{barDyn}}"></div></div>
+      <button class="card" aria-label="Flip card" onClick="{{flip}}" style="min-height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#163A2B">
+        <sc-if value="{{notFlipped}}" hint-placeholder-val="{{ true }}">
+          <span class="lbl" style="color:#A8501F">Subanen</span>
+          <span style="font-size:34px;font-weight:700">{{word}}</span>
+          <span class="mut" style="font-size:16px">{{ph}}</span>
+          <span class="mut" style="font-size:14px;margin-top:14px">Tap the card to reveal the meaning</span>
+        </sc-if>
+        <sc-if value="{{flipped}}" hint-placeholder-val="{{ false }}">
+          <span class="lbl">Filipino</span>
+          <span style="font-size:24px;font-weight:700">{{fil}}</span>
+          <span class="lbl" style="margin-top:10px">English</span>
+          <span style="font-size:24px;font-weight:700">{{eng}}</span>
+        </sc-if>
+      </button>
+      <sc-if value="{{notFlipped}}" hint-placeholder-val="{{ true }}">
+        <button class="btn p" onClick="{{flip}}">Show meaning</button>
+      </sc-if>
+      <sc-if value="{{flipped}}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;gap:10px">
+          <button class="btn" style="flex:1" onClick="{{again}}">Still learning</button>
+          <button class="btn p" style="flex:1" onClick="{{got}}">I know it</button>
+        </div>
+      </sc-if>
+    </sc-if>
+    <sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+      <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:28px 20px">
+        <div aria-hidden="true" style="width:56px;height:56px;border-radius:999px;background:#E3F0E7;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#256B45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div>
+        <h2 style="margin:0;font-size:24px;font-weight:700">Deck complete</h2>
+        <p class="mut" style="margin:0;font-size:15px;line-height:1.5">{{summary}}</p>
+        <button class="btn p" onClick="{{restart}}" style="margin-top:6px">Practice again</button>
+        <a class="btn" href="Phrasebook.dc.html">Open phrasebook</a>
+        <a class="btn" href="Home.dc.html">Back to search</a>
+      </div>
+    </sc-if>
+  </div>
+  <nav class="tabs" aria-label="Main">
+    <a class="tab" href="Home.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</a>
+    <a class="tab on" href="Learn.dc.html" aria-current="page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>Learn</a>
+    <a class="tab" href="Contribute.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Contribute</a>
+    <a class="tab" href="Profile.dc.html"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>Profile</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { i: 0, flip: false, known: 0 };
+  }
+  renderVals() {
+    const s = this.state;
+    const deck = [1, 2, 3, 4, 5].map((n) => ({ w: 'Sample word ' + n, ph: '/sam·ple/', fil: 'Filipino meaning', eng: 'English meaning' }));
+    const total = deck.length;
+    const done = s.i >= total;
+    const c = deck[Math.min(s.i, total - 1)];
+    const next = (gain) => this.setState({ i: this.state.i + 1, flip: false, known: this.state.known + gain });
+    return {
+      inDeck: !done,
+      done: done,
+      flipped: s.flip && !done,
+      notFlipped: !s.flip && !done,
+      progress: 'Card ' + Math.min(s.i + 1, total) + ' of ' + total,
+      knownText: s.known + ' known',
+      barDyn: 'width:' + Math.round((s.i / total) * 100) + '%;',
+      word: c.w,
+      ph: c.ph,
+      fil: c.fil,
+      eng: c.eng,
+      flip: () => this.setState({ flip: !this.state.flip }),
+      again: () => next(0),
+      got: () => next(1),
+      restart: () => this.setState({ i: 0, flip: false, known: 0 }),
+      summary: 'You knew ' + s.known + ' of ' + total + ' words. Keep practising to build your Subanen vocabulary.'
+    };
+  }
+}
+</script>
+</body>
+</html>

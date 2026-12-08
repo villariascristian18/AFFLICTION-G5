@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reviewer settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.root{position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch}
+.side{flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+.logo{display:flex;align-items:center;gap:10px;padding:0 4px;font-size:16px;font-weight:700}
+.lg{width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nh{padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8}
+.nv{min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0}
+.nv.on{background:#1F4D3A;color:#FFFFFF;font-weight:700;box-shadow:inset 3px 0 0 #C4622D}
+.bdg{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700}
+.me{margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px}
+.av{width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.so{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.main{flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:30px;font-weight:700}
+.panel{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.panel h2{margin:0;font-size:17px;font-weight:700}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:#C4622D;border-color:#C4622D;color:#FFFFFF}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600}
+.chip.on{background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF}
+.sw{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:none;border:0;border-top:1px solid #EFE9DC;padding:0;text-align:left;color:#163A2B;font-size:15px}
+.tk{flex:none;width:52px;height:32px;border-radius:999px;padding:3px;display:flex}
+.kn{width:26px;height:26px;border-radius:999px;background:#FFFFFF}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5F6763}
+.toast{position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4}
+</style>
+</helmet>
+<div class="root">
+  <aside class="side">
+    <div class="logo"><div class="lg" aria-hidden="true">S</div>Subanen Translate</div>
+    <nav class="nav" aria-label="Reviewer">
+      <div class="nh">Reviewer workspace</div>
+      <a class="nv" href="Reviewer.dc.html"><span>Review queue</span><span class="bdg">24</span></a>
+      <a class="nv" href="ReviewerApproved.dc.html">Approved</a>
+      <a class="nv" href="ReviewerRejected.dc.html">Rejected</a>
+      <a class="nv" href="ReviewerContributors.dc.html">Contributors</a>
+      <a class="nv on" href="ReviewerSettings.dc.html" aria-current="page">Settings</a>
+    </nav>
+    <div class="me">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px"><div class="av" aria-hidden="true">R</div><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Reviewer</span><span style="font-size:13px;color:#9DB5A8">Subanen speaker</span></div></div>
+      <a class="so" href="Main.dc.html">Sign out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1>Reviewer settings</h1>
+      <div style="display:flex;gap:10px">
+        <button class="btn" onClick="{{reset}}">Reset</button>
+        <button class="btn p" onClick="{{save}}" style="{{saveDyn}}">{{saveLabel}}</button>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Queue preferences">
+      <h2>Queue preferences</h2>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span class="lbl">Sort the queue by</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{sorts}}" as="o" hint-placeholder-count="3"><button class="chip" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.dyn}}">{{o.name}}</button></sc-for>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span class="lbl">Show entries from</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{kinds}}" as="o" hint-placeholder-count="3"><button class="chip" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.dyn}}">{{o.name}}</button></sc-for>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Notifications and playback" style="gap:0">
+      <h2 style="padding-bottom:10px">Notifications and playback</h2>
+      <sc-for list="{{switches}}" as="w" hint-placeholder-count="4">
+        <button class="sw" role="switch" aria-checked="{{w.on}}" onClick="{{w.flip}}"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">{{w.name}}</span><span style="font-size:13px;color:#5F6763">{{w.hint}}</span></span><span class="tk" style="{{w.dyn}}"><span class="kn"></span></span></button>
+      </sc-for>
+    </section>
+
+    <section class="panel" aria-label="Review notes">
+      <h2>Default reviewer note</h2>
+      <label for="tpl" class="lbl">Added to every rejected entry</label>
+      <textarea id="tpl" rows="3" value="{{tpl}}" onChange="{{onTpl}}" style="border:1.5px solid #D9D0BE;border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;line-height:1.5;resize:none;color:#163A2B;background:#FFFFFF;width:100%"></textarea>
+    </section>
+  </main>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}"><div class="toast" role="status">{{toast}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.base = { sort: 'Oldest first', kind: 'All entries', email: true, ai: true, audio: false, confirm: true, tpl: 'Thank you for contributing. Please check the spelling and try again.' };
+    this.state = Object.assign({}, this.base, { dirty: false, toast: '' });
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  set(patch) { this.setState(Object.assign({ dirty: true }, patch)); }
+  renderVals() {
+    const s = this.state;
+    const on = 'background:#1F4D3A;justify-content:flex-end;';
+    const off = 'background:#C9C3B3;justify-content:flex-start;';
+    const chip = (key, names) => names.map((n) => ({
+      name: n, on: s[key] === n,
+      pick: () => this.set({ [key]: n }),
+      dyn: s[key] === n ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : ''
+    }));
+    const sw = (key, name, hint) => ({ name: name, hint: hint, on: s[key], dyn: s[key] ? on : off, flip: () => this.set({ [key]: !this.state[key] }) });
+    return {
+      sorts: chip('sort', ['Oldest first', 'Newest first', 'AI suggestions first']),
+      kinds: chip('kind', ['All entries', 'Contributor entries', 'AI suggestions']),
+      switches: [
+        sw('email', 'Email me about new submissions', 'A daily summary of entries waiting for review'),
+        sw('ai', 'Show AI suggestion label', 'Keep the “AI suggestion” badge visible on queue rows'),
+        sw('audio', 'Autoplay recordings', 'Play the audio clip when you open an entry'),
+        sw('confirm', 'Confirm before rejecting', 'Ask once more before an entry is rejected')
+      ],
+      tpl: s.tpl,
+      onTpl: (e) => this.set({ tpl: e.target.value }),
+      saveLabel: s.dirty ? 'Save changes' : 'Saved',
+      saveDyn: s.dirty ? '' : 'opacity:.6;',
+      save: () => {
+        if (!this.state.dirty) return;
+        this.setState({ dirty: false });
+        this.flash('Settings saved.');
+      },
+      reset: () => {
+        this.setState(Object.assign({}, this.base, { dirty: false }));
+        this.flash('Settings reset to defaults.');
+      },
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

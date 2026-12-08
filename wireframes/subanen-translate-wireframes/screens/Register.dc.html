@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Register</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #1F4D3A;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:8px;background:#163A2B;color:#FFFFFF;padding:20px 12px 18px">
+    <a href="Main.dc.html" aria-label="Back to sign in" style="width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+    </a>
+    <h1 style="margin:0;font-family:'DM Sans',system-ui,sans-serif;font-size:26px;font-weight:700">Create account</h1>
+  </div>
+
+  <div style="flex:1;overflow-y:auto;padding:12px 24px 28px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="name" style="font-size:14px;font-weight:600">Full name *</label>
+      <input id="name" type="text" placeholder="Your name" value="{{name}}" onChange="{{onName}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="email" style="font-size:14px;font-weight:600">Email *</label>
+      <input id="email" type="email" placeholder="you@example.com" value="{{email}}" onChange="{{onEmail}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="password" style="font-size:14px;font-weight:600">Password *</label>
+      <input id="password" type="password" placeholder="At least 8 characters" value="{{password}}" onChange="{{onPassword}}" style="height:52px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;background:#FFFFFF;color:#163A2B;width:100%">
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:14px;font-weight:600">I want to join as</div>
+      <sc-for list="{{roles}}" as="r" hint-placeholder-count="3">
+        <button aria-pressed="{{r.selected}}" onClick="{{r.pick}}" style="min-height:64px;display:flex;align-items:center;gap:14px;text-align:left;padding:12px 14px;border-radius:14px;border-width:1.5px;border-style:solid;color:#163A2B;{{r.dyn}}">
+          <span aria-hidden="true" style="flex:none;width:22px;height:22px;border-radius:999px;border:2px solid #1F4D3A;display:flex;align-items:center;justify-content:center">
+            <span style="width:10px;height:10px;border-radius:999px;background:#1F4D3A;{{r.dotDyn}}"></span>
+          </span>
+          <span style="display:flex;flex-direction:column;gap:2px">
+            <span style="font-size:16px;font-weight:700">{{r.name}}</span>
+            <span style="font-size:14px;line-height:1.35;color:#5F6763">{{r.desc}}</span>
+          </span>
+        </button>
+      </sc-for>
+    </div>
+
+    <label style="display:flex;align-items:flex-start;gap:12px;min-height:44px;font-size:14px;line-height:1.5;color:#163A2B">
+      <input id="agree" type="checkbox" checked="{{agree}}" onChange="{{toggleAgree}}" style="flex:none;width:24px;height:24px;margin:0;accent-color:#1F4D3A">
+      <span>I agree to the terms and to my contributions being stored and reviewed by Subanen speakers.</span>
+    </label>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <a href="{{createHref}}" aria-disabled="{{disabled}}" style="min-height:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;{{btnDyn}}">Create account</a>
+      <sc-if value="{{disabled}}" hint-placeholder-val="{{ true }}">
+        <p style="margin:0;text-align:center;font-size:13px;color:#5F6763">Complete every field, use 8+ characters for the password and accept the terms to continue.</p>
+      </sc-if>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px">
+      <span style="color:#5F6763">Already have an account?</span>
+      <a href="Main.dc.html" style="min-height:44px;display:flex;align-items:center;color:#1F4D3A;font-weight:700">Sign in</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { name: '', email: '', password: '', role: 'Learner', agree: false };
+  }
+  renderVals() {
+    const s = this.state;
+    const defs = [
+      { name: 'Learner', desc: 'Search, translate and learn words' },
+      { name: 'Contributor', desc: 'Add words, spellings and recordings' },
+      { name: 'Reviewer', desc: 'Verify entries. Requires admin approval' }
+    ];
+    const valid = s.name.trim().length > 0 && s.email.indexOf('@') > 0 && s.password.length >= 8 && s.agree;
+    return {
+      name: s.name,
+      email: s.email,
+      password: s.password,
+      agree: s.agree,
+      onName: (e) => this.setState({ name: e.target.value }),
+      onEmail: (e) => this.setState({ email: e.target.value }),
+      onPassword: (e) => this.setState({ password: e.target.value }),
+      toggleAgree: () => this.setState({ agree: !this.state.agree }),
+      roles: defs.map((d) => ({
+        name: d.name,
+        desc: d.desc,
+        selected: d.name === s.role,
+        pick: () => this.setState({ role: d.name }),
+        dyn: d.name === s.role
+          ? 'background:#E3F0E7;border-color:#1F4D3A;'
+          : 'background:#FFFFFF;border-color:#D9D0BE;',
+        dotDyn: d.name === s.role ? 'opacity:1;' : 'opacity:0;'
+      })),
+      disabled: !valid,
+      createHref: valid ? 'Home.dc.html' : '#',
+      btnDyn: valid
+        ? 'background:#1F4D3A;color:#FFFFFF;'
+        : 'background:#E4DDCF;color:#5F6763;'
+    };
+  }
+}
+</script>
+</body>
+</html>

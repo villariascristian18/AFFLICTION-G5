@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reviewer rejected entries</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.root{position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch}
+.side{flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+.logo{display:flex;align-items:center;gap:10px;padding:0 4px;font-size:16px;font-weight:700}
+.lg{width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nh{padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8}
+.nv{min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0}
+.nv.on{background:#1F4D3A;color:#FFFFFF;font-weight:700;box-shadow:inset 3px 0 0 #C4622D}
+.bdg{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700}
+.me{margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px}
+.av{width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.so{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.main{flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:30px;font-weight:700}
+.panel{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;overflow:hidden}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:#C4622D;border-color:#C4622D;color:#FFFFFF}
+.btn.d{border-color:#A32424;color:#A32424}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600}
+.chip.on{background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF}
+.inp{height:44px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;background:#FFFFFF;color:#163A2B}
+.th{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#FAF6EE;font-size:12px;font-weight:700;letter-spacing:.06em;color:#5F6763}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 20px;border-top:1px solid #EFE9DC}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.toast{position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4}
+</style>
+</helmet>
+<div class="root">
+  <aside class="side">
+    <div class="logo"><div class="lg" aria-hidden="true">S</div>Subanen Translate</div>
+    <nav class="nav" aria-label="Reviewer">
+      <div class="nh">Reviewer workspace</div>
+      <a class="nv" href="Reviewer.dc.html"><span>Review queue</span><span class="bdg">24</span></a>
+      <a class="nv" href="ReviewerApproved.dc.html">Approved</a>
+      <a class="nv on" href="ReviewerRejected.dc.html" aria-current="page">Rejected</a>
+      <a class="nv" href="ReviewerContributors.dc.html">Contributors</a>
+      <a class="nv" href="ReviewerSettings.dc.html">Settings</a>
+    </nav>
+    <div class="me">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px"><div class="av" aria-hidden="true">R</div><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Reviewer</span><span style="font-size:13px;color:#9DB5A8">Subanen speaker</span></div></div>
+      <a class="so" href="Main.dc.html">Sign out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1>Rejected entries</h1>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <input class="inp" type="search" aria-label="Search rejected entries" placeholder="Search rejected entries" value="{{q}}" onChange="{{onQ}}" style="width:260px;max-width:100%">
+        <a class="btn p" href="Reviewer.dc.html">Back to queue</a>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+        <button class="chip" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="{{t.dyn}}">{{t.name}}</button>
+      </sc-for>
+    </div>
+
+    <section class="panel" aria-label="Rejected entries">
+      <div style="overflow-x:auto"><div style="min-width:720px">
+        <div class="th"><span style="flex:1 1 0">ENTRY</span><span style="width:190px">REASON</span><span style="width:130px">SUBMITTED BY</span><span style="width:80px">REJECTED</span><span style="width:230px">ACTIONS</span></div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+          <div class="row">
+            <span style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:700">{{r.title}}</span><span style="font-size:13px;color:#5F6763">{{r.note}}</span></span>
+            <span style="width:190px"><span class="pill" style="background:#FBE3E3;color:#8A1F1F">{{r.reason}}</span></span>
+            <span style="width:130px;font-size:14px">{{r.by}}</span>
+            <span style="width:80px;font-size:14px;color:#3B4A43">{{r.when}}</span>
+            <span style="width:230px;display:flex;gap:8px">
+              <button class="btn" onClick="{{r.restore}}" style="flex:1.2;min-height:40px;padding:0 10px">Restore to queue</button>
+              <button class="btn d" onClick="{{r.del}}" style="flex:1;min-height:40px;padding:0 10px">Delete</button>
+            </span>
+          </div>
+        </sc-for>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><div style="padding:32px 20px;border-top:1px solid #EFE9DC;text-align:center;color:#5F6763;font-size:15px">Nothing here. Rejected entries will appear in this list.</div></sc-if>
+      </div></div>
+    </section>
+  </main>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}"><div class="toast" role="status">{{toast}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      items: [
+        { id: 1, t: 'Sample phrase 7', reason: 'Incorrect translation', by: 'Model', when: '1h ago', note: 'Meaning does not match the Subanen phrase' },
+        { id: 2, t: 'Sample word 8', reason: 'Duplicate', by: 'Contributor B', when: '3h ago', note: 'Already in the lexicon' },
+        { id: 3, t: 'Sample word 9', reason: 'Low audio quality', by: 'Contributor C', when: '1d ago', note: 'Recording has background noise' },
+        { id: 4, t: 'Sample phrase 10', reason: 'Incorrect translation', by: 'Model', when: '1d ago', note: 'Wrong spelling in the Filipino text' },
+        { id: 5, t: 'Sample word 11', reason: 'Not Subanen', by: 'Contributor D', when: '2d ago', note: 'Word belongs to another language' }
+      ],
+      filter: 'All', q: '', toast: ''
+    };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  renderVals() {
+    const s = this.state;
+    const needle = s.q.trim().toLowerCase();
+    const vis = s.items.filter((it) => (s.filter === 'All' || it.reason === s.filter) && (needle === '' || it.t.toLowerCase().indexOf(needle) >= 0 || it.by.toLowerCase().indexOf(needle) >= 0));
+    const remove = (it) => this.setState({ items: this.state.items.filter((x) => x.id !== it.id) });
+    return {
+      q: s.q,
+      onQ: (e) => this.setState({ q: e.target.value }),
+      tabs: ['All', 'Incorrect translation', 'Duplicate', 'Low audio quality', 'Not Subanen'].map((n) => ({
+        name: n,
+        on: n === s.filter,
+        pick: () => this.setState({ filter: n }),
+        dyn: n === s.filter ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : ''
+      })),
+      rows: vis.map((it) => ({
+        title: it.t, reason: it.reason, by: it.by, when: it.when, note: it.note,
+        restore: () => { remove(it); this.flash('“' + it.t + '” restored to the review queue.'); },
+        del: () => { remove(it); this.flash('“' + it.t + '” deleted permanently.'); }
+      })),
+      empty: vis.length === 0,
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin recordings and consent</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.root{position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch}
+.side{flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+.logo{display:flex;align-items:center;gap:10px;padding:0 4px;font-size:16px;font-weight:700}
+.lg{width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nh{padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8}
+.nv{min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0}
+.nv.on{background:#1F4D3A;color:#FFFFFF;font-weight:700;box-shadow:inset 3px 0 0 #C4622D}
+.bdg{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700}
+.me{margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px}
+.av{width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.so{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.main{flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:30px;font-weight:700}
+.panel{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;overflow:hidden}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:#C4622D;border-color:#C4622D;color:#FFFFFF}
+.btn.g{background:#1F4D3A;color:#FFFFFF}
+.btn.d{border-color:#A32424;color:#A32424}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600}
+.chip.on{background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF}
+.inp{height:44px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;background:#FFFFFF;color:#163A2B}
+.th{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#FAF6EE;font-size:12px;font-weight:700;letter-spacing:.06em;color:#5F6763}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 20px;border-top:1px solid #EFE9DC}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.stat{flex:1 1 150px;background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:30px}
+.toast{position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4}
+</style>
+</helmet>
+<div class="root">
+  <aside class="side">
+    <div class="logo"><div class="lg" aria-hidden="true">S</div>Subanen Translate</div>
+    <nav class="nav" aria-label="Admin">
+      <div class="nh">Admin console</div>
+      <a class="nv" href="AdminOverview.dc.html">Overview</a>
+      <a class="nv" href="AdminUsers.dc.html"><span>Users &amp; roles</span><span class="bdg">3</span></a>
+      <a class="nv on" href="AdminRecordings.dc.html" aria-current="page">Recordings &amp; consent</a>
+      <a class="nv" href="AdminAudit.dc.html">Audit log</a>
+      <a class="nv" href="AdminSettings.dc.html">Settings</a>
+    </nav>
+    <div class="me">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px"><div class="av" aria-hidden="true">A</div><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Admin</span><span style="font-size:13px;color:#9DB5A8">Administrator</span></div></div>
+      <a class="so" href="Main.dc.html">Sign out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1>Recordings &amp; consent</h1>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <input class="inp" type="search" aria-label="Search recordings" placeholder="Search recordings" value="{{q}}" onChange="{{onQ}}" style="width:240px;max-width:100%">
+        <button class="btn p" onClick="{{exportReport}}">Export consent report</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      <div class="stat"><span style="font-size:13px;color:#5F6763">Consent granted</span><b style="color:#256B45">{{granted}}</b></div>
+      <div class="stat"><span style="font-size:13px;color:#5F6763">Awaiting consent</span><b style="color:#C4622D">{{pending}}</b></div>
+      <div class="stat"><span style="font-size:13px;color:#5F6763">Withdrawn</span><b>{{withdrawn}}</b></div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button class="chip" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="{{t.dyn}}">{{t.name}}</button></sc-for>
+    </div>
+
+    <section class="panel" aria-label="Recordings">
+      <div style="overflow-x:auto"><div style="min-width:760px">
+        <div class="th"><span style="flex:1 1 0">RECORDING</span><span style="width:130px">CONTRIBUTOR</span><span style="width:60px">LENGTH</span><span style="width:110px">CONSENT</span><span style="width:240px">ACTIONS</span></div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+          <div class="row">
+            <span style="flex:1 1 0;min-width:0;display:flex;align-items:center;gap:12px">
+              <button aria-label="{{r.playLabel}}" aria-pressed="{{r.playing}}" onClick="{{r.play}}" style="flex:none;width:44px;height:44px;border-radius:999px;border:0;background:#C4622D;display:flex;align-items:center;justify-content:center">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF"><path d="{{r.icon}}"/></svg>
+              </button>
+              <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:700">{{r.title}}</span><span style="font-size:13px;color:#5F6763">{{r.sub}}</span></span>
+            </span>
+            <span style="width:130px;font-size:14px">{{r.by}}</span>
+            <span style="width:60px;font-size:14px;color:#3B4A43">{{r.len}}</span>
+            <span style="width:110px"><span class="pill" style="{{r.dyn}}">{{r.status}}</span></span>
+            <span style="width:240px;display:flex;gap:8px">
+              <button class="btn {{r.mainClass}}" onClick="{{r.main}}" style="flex:1;min-height:40px;padding:0 10px">{{r.mainLabel}}</button>
+              <button class="btn d" onClick="{{r.del}}" style="flex:1;min-height:40px;padding:0 10px">Delete audio</button>
+            </span>
+          </div>
+        </sc-for>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><div style="padding:32px 20px;border-top:1px solid #EFE9DC;text-align:center;color:#5F6763;font-size:15px">No recordings match this view.</div></sc-if>
+      </div></div>
+    </section>
+  </main>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}"><div class="toast" role="status">{{toast}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      items: [
+        { id: 1, t: 'Sample word', by: 'Contributor A', len: '0:02', st: 'Granted' },
+        { id: 2, t: 'Another sample word', by: 'Contributor B', len: '0:03', st: 'Granted' },
+        { id: 3, t: 'Sample greeting phrase', by: 'Contributor C', len: '0:05', st: 'Pending' },
+        { id: 4, t: 'Sample word 4', by: 'Contributor A', len: '0:02', st: 'Granted' },
+        { id: 5, t: 'Sample phrase 5', by: 'Contributor D', len: '0:06', st: 'Withdrawn' },
+        { id: 6, t: 'Sample word 6', by: 'Contributor E', len: '0:02', st: 'Pending' }
+      ],
+      filter: 'All', q: '', playing: 0, toast: ''
+    };
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  setSt(id, st, msg) {
+    this.setState({ items: this.state.items.map((it) => it.id === id ? Object.assign({}, it, { st: st }) : it) });
+    this.flash(msg);
+  }
+  renderVals() {
+    const s = this.state;
+    const needle = s.q.trim().toLowerCase();
+    const count = (n) => s.items.filter((it) => it.st === n).length;
+    const vis = s.items.filter((it) => (s.filter === 'All' || it.st === s.filter) && (needle === '' || it.t.toLowerCase().indexOf(needle) >= 0 || it.by.toLowerCase().indexOf(needle) >= 0));
+    const dyn = { Granted: 'background:#E3F0E7;color:#256B45;', Pending: 'background:#FFF3D6;color:#7A4B00;', Withdrawn: 'background:#FBE3E3;color:#8A1F1F;' };
+    return {
+      q: s.q,
+      onQ: (e) => this.setState({ q: e.target.value }),
+      granted: 410 + count('Granted'),
+      pending: count('Pending'),
+      withdrawn: count('Withdrawn'),
+      exportReport: () => this.flash('Consent report exported (prototype).'),
+      tabs: ['All', 'Granted', 'Pending', 'Withdrawn'].map((n) => ({
+        name: n, on: n === s.filter,
+        pick: () => this.setState({ filter: n }),
+        dyn: n === s.filter ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : ''
+      })),
+      rows: vis.map((it) => {
+        const playing = s.playing === it.id;
+        const granted = it.st === 'Granted';
+        const pending = it.st === 'Pending';
+        return {
+          title: it.t,
+          sub: pending ? 'Not public until consent is recorded' : 'Recording for verified entry',
+          by: it.by, len: it.len, status: it.st, dyn: dyn[it.st],
+          playing: playing,
+          playLabel: playing ? 'Pause recording' : 'Play recording',
+          icon: playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M8 5v14l11-7z',
+          play: () => this.setState({ playing: playing ? 0 : it.id }),
+          mainLabel: granted ? 'Withdraw consent' : (pending ? 'Mark consent given' : 'Restore consent'),
+          mainClass: granted ? 'd' : 'g',
+          main: () => granted
+            ? this.setSt(it.id, 'Withdrawn', 'Consent withdrawn for “' + it.t + '”. The audio is hidden.')
+            : this.setSt(it.id, 'Granted', 'Consent recorded for “' + it.t + '”.'),
+          del: () => {
+            this.setState({ items: this.state.items.filter((x) => x.id !== it.id), playing: 0 });
+            this.flash('Recording for “' + it.t + '” deleted.');
+          }
+        };
+      }),
+      empty: vis.length === 0,
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

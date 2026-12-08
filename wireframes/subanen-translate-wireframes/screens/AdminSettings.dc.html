@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #C4622D;outline-offset:2px}
+.root{position:relative;width:100%;min-height:900px;background:#FAF6EE;color:#163A2B;font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:stretch}
+.side{flex:1 1 240px;max-width:260px;background:#163A2B;color:#E8F0EA;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+.logo{display:flex;align-items:center;gap:10px;padding:0 4px;font-size:16px;font-weight:700}
+.lg{width:36px;height:36px;border-radius:10px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nh{padding:0 12px 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9DB5A8}
+.nv{min-height:44px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:500;color:#DCE8E0}
+.nv.on{background:#1F4D3A;color:#FFFFFF;font-weight:700;box-shadow:inset 3px 0 0 #C4622D}
+.bdg{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#F9E6DA;color:#8F3F12;font-size:12px;font-weight:700}
+.me{margin-top:auto;display:flex;flex-direction:column;gap:10px;border-top:1px solid #2E5A47;padding-top:16px}
+.av{width:40px;height:40px;border-radius:999px;background:#C4622D;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.so{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #4C7664;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.main{flex:999 1 560px;min-width:0;padding:28px 32px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:30px;font-weight:700}
+.panel{background:#FFFFFF;border:1.5px solid #E4DDCF;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.panel h2{margin:0;font-size:17px;font-weight:700}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1.5px solid #1F4D3A;background:#FFFFFF;color:#1F4D3A;font-size:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn.p{background:#C4622D;border-color:#C4622D;color:#FFFFFF}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid #D9D0BE;background:#FFFFFF;color:#163A2B;font-size:14px;font-weight:600}
+.chip.on{background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF}
+.inp{height:48px;border:1.5px solid #D9D0BE;border-radius:12px;padding:0 14px;font:inherit;font-size:15px;background:#FFFFFF;color:#163A2B;width:100%}
+.sw{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:none;border:0;border-top:1px solid #EFE9DC;padding:0;text-align:left;color:#163A2B;font-size:15px}
+.tk{flex:none;width:52px;height:32px;border-radius:999px;padding:3px;display:flex}
+.kn{width:26px;height:26px;border-radius:999px;background:#FFFFFF}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5F6763}
+.toast{position:absolute;right:24px;bottom:24px;max-width:340px;background:#163A2B;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.4}
+</style>
+</helmet>
+<div class="root">
+  <aside class="side">
+    <div class="logo"><div class="lg" aria-hidden="true">S</div>Subanen Translate</div>
+    <nav class="nav" aria-label="Admin">
+      <div class="nh">Admin console</div>
+      <a class="nv" href="AdminOverview.dc.html">Overview</a>
+      <a class="nv" href="AdminUsers.dc.html"><span>Users &amp; roles</span><span class="bdg">3</span></a>
+      <a class="nv" href="AdminRecordings.dc.html">Recordings &amp; consent</a>
+      <a class="nv" href="AdminAudit.dc.html">Audit log</a>
+      <a class="nv on" href="AdminSettings.dc.html" aria-current="page">Settings</a>
+    </nav>
+    <div class="me">
+      <div style="display:flex;align-items:center;gap:10px;padding:0 4px"><div class="av" aria-hidden="true">A</div><div style="display:flex;flex-direction:column"><span style="font-size:15px;font-weight:700">Admin</span><span style="font-size:13px;color:#9DB5A8">Administrator</span></div></div>
+      <a class="so" href="Main.dc.html">Sign out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <h1>Settings</h1>
+      <div style="display:flex;gap:10px">
+        <button class="btn" onClick="{{reset}}">Discard changes</button>
+        <button class="btn p" onClick="{{save}}" style="{{saveDyn}}">{{saveLabel}}</button>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Community">
+      <h2>Community</h2>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <label for="cname" class="lbl">Community name</label>
+        <input id="cname" class="inp" value="{{cname}}" onChange="{{onName}}">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span class="lbl">Default translation direction</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <sc-for list="{{dirs}}" as="o" hint-placeholder-count="2"><button class="chip" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="{{o.dyn}}">{{o.name}}</button></sc-for>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Publishing and access" style="gap:0">
+      <h2 style="padding-bottom:10px">Publishing and access</h2>
+      <sc-for list="{{switches}}" as="w" hint-placeholder-count="4">
+        <button class="sw" role="switch" aria-checked="{{w.on}}" onClick="{{w.flip}}"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">{{w.name}}</span><span style="font-size:13px;color:#5F6763">{{w.hint}}</span></span><span class="tk" style="{{w.dyn}}"><span class="kn"></span></span></button>
+      </sc-for>
+    </section>
+
+    <section class="panel" aria-label="Consent">
+      <h2>Consent text</h2>
+      <label for="consent" class="lbl">Shown to contributors before they submit</label>
+      <textarea id="consent" rows="3" value="{{consent}}" onChange="{{onConsent}}" style="border:1.5px solid #D9D0BE;border-radius:12px;padding:12px 14px;font:inherit;font-size:14px;line-height:1.5;resize:none;color:#163A2B;background:#FFFFFF;width:100%"></textarea>
+    </section>
+  </main>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}"><div class="toast" role="status">{{toast}}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.base = {
+      cname: 'Subanen Translate', dir: 'Subanen → Filipino', review: true, ai: true, guest: true, newrev: true,
+      consent: 'I consent to my recording and entry being stored and reviewed by Subanen speakers before publication.'
+    };
+    this.state = Object.assign({}, this.base, { dirty: false, toast: '' });
+  }
+  flash(msg) {
+    this.setState({ toast: msg });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  set(patch) { this.setState(Object.assign({ dirty: true }, patch)); }
+  renderVals() {
+    const s = this.state;
+    const on = 'background:#1F4D3A;justify-content:flex-end;';
+    const off = 'background:#C9C3B3;justify-content:flex-start;';
+    const sw = (key, name, hint) => ({ name: name, hint: hint, on: s[key], dyn: s[key] ? on : off, flip: () => this.set({ [key]: !this.state[key] }) });
+    return {
+      cname: s.cname,
+      onName: (e) => this.set({ cname: e.target.value }),
+      dirs: ['Subanen → Filipino', 'Subanen → English'].map((n) => ({
+        name: n, on: s.dir === n,
+        pick: () => this.set({ dir: n }),
+        dyn: s.dir === n ? 'background:#1F4D3A;border-color:#1F4D3A;color:#FFFFFF;' : ''
+      })),
+      switches: [
+        sw('review', 'Require reviewer approval before publishing', 'Entries stay unverified until a Subanen speaker approves them'),
+        sw('ai', 'Show AI suggestions to learners', 'Unreviewed results are labeled “AI suggestion”'),
+        sw('guest', 'Allow guest search', 'Visitors can search without signing in'),
+        sw('newrev', 'Approve new reviewers manually', 'Reviewer requests appear under Users & roles')
+      ],
+      consent: s.consent,
+      onConsent: (e) => this.set({ consent: e.target.value }),
+      saveLabel: s.dirty ? 'Save changes' : 'Saved',
+      saveDyn: s.dirty ? '' : 'opacity:.6;',
+      save: () => {
+        if (!this.state.dirty) return;
+        this.setState({ dirty: false });
+        this.flash('Settings saved.');
+      },
+      reset: () => {
+        this.setState(Object.assign({}, this.base, { dirty: false }));
+        this.flash('Changes discarded.');
+      },
+      hasToast: !!s.toast,
+      toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
