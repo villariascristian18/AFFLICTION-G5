@@ -83,6 +83,63 @@ void main() {
     expect(requestCount, 1);
   });
 
+  test('keeps dictionary references for long sentence inputs', () async {
+    late String promptText;
+    final client = MockClient((request) async {
+      final requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+      final prompt =
+          (requestBody['contents'] as List<dynamic>).first
+              as Map<String, dynamic>;
+      promptText =
+          ((prompt['parts'] as List<dynamic>).first
+                  as Map<String, dynamic>)['text']
+              as String;
+      return http.Response(
+        jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {
+                    'text': jsonEncode({
+                      'subanen': 'translated sentence',
+                      'english': 'sample sentence',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        200,
+      );
+    });
+
+    final dictionaryContext = List.generate(
+      32,
+      (index) => LexiconEntry(
+        id: 'word-$index',
+        subanen: 'subanen-$index',
+        english: 'gloss-$index',
+        filipino: '',
+        phonetic: '',
+      ),
+    );
+    const sentence = 'The first source word joins many words in this sentence.';
+
+    await AiTranslationService.translate(
+      query: sentence,
+      direction: 'English → Subanen',
+      apiKey: 'test-key',
+      dictionaryContext: dictionaryContext,
+      submittedBy: 'test-user',
+      client: client,
+    );
+
+    expect(promptText, contains('<input_text>\n$sentence\n</input_text>'));
+    expect(promptText, contains('Subanen: subanen-31'));
+  });
+
   test('asks Gemini not to invent unsupported Subanen vocabulary', () async {
     late Map<String, dynamic> requestBody;
     final client = MockClient((request) async {

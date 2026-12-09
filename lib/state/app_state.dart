@@ -1240,7 +1240,7 @@ class AppState extends ChangeNotifier {
   }
 
   List<LexiconEntry> _buildAiGroundingContext(String clean) {
-    const stopWords = {
+    const englishStopWords = {
       'the',
       'a',
       'an',
@@ -1256,14 +1256,17 @@ class AppState extends ChangeNotifier {
       'for',
       'and',
       'or',
-      'ng',
-      'na',
-      'sa',
-      'ang',
-      'mga',
-      'si',
-      'ni',
     };
+    const tagalogStopWords = {'ng', 'na', 'sa', 'ang', 'mga', 'si', 'ni'};
+    final sourceIsSubanen = _searchDirection.startsWith('Subanen');
+    final sourceIsTagalog =
+        _searchDirection.startsWith('Tagalog') ||
+        _searchDirection.startsWith('Filipino');
+    final stopWords = sourceIsSubanen
+        ? const <String>{}
+        : sourceIsTagalog
+        ? tagalogStopWords
+        : englishStopWords;
     const subanenPrefixes = [
       'mig',
       'mog',
@@ -1275,36 +1278,42 @@ class AppState extends ChangeNotifier {
       'mi',
     ];
 
+    final tokens = clean
+        .toLowerCase()
+        .split(RegExp(r'[^a-zA-Z0-9\u00C0-\u024F\-]+'))
+        .where(
+          (token) =>
+              token.isNotEmpty &&
+              (sourceIsSubanen || token.length >= 2) &&
+              !stopWords.contains(token),
+        )
+        .toList();
+    final maxContextEntries = (8 + tokens.length * 4).clamp(32, 96).toInt();
     final contextMap = <String, LexiconEntry>{};
     void addMatches(String term, int limit) {
       for (final entry in searchMatches(term, dialect: 'All', limit: limit)) {
         contextMap[entry.id] = entry;
-        if (contextMap.length >= 24) break;
+        if (contextMap.length >= maxContextEntries) break;
       }
     }
 
     addMatches(clean, 8);
-    if (contextMap.length < 24) {
-      final tokens = clean
-          .toLowerCase()
-          .split(RegExp(r'[^a-zA-Z0-9\u00C0-\u024F\-]+'))
-          .where((t) => t.length >= 2 && !stopWords.contains(t));
+    for (final token in tokens) {
+      if (contextMap.length >= maxContextEntries) break;
+      addMatches(token, 4);
 
-      for (final token in tokens) {
-        if (contextMap.length >= 24) break;
-        addMatches(token, 4);
-
-        // Expand Tagalog words to English glosses for SIL lookup
+      // Expand Tagalog words to English glosses for SIL lookup.
+      if (sourceIsTagalog) {
         for (final gloss in TagalogBridge.expandToEnglish(token)) {
-          if (contextMap.length >= 24) break;
+          if (contextMap.length >= maxContextEntries) break;
           addMatches(gloss, 3);
         }
+      }
 
-        // Strip common Central Subanen prefixes to match dictionary root words
-        for (final prefix in subanenPrefixes) {
-          if (token.length > prefix.length + 2 && token.startsWith(prefix)) {
-            addMatches(token.substring(prefix.length), 3);
-          }
+      // Match possible Central Subanen roots while preserving the original input.
+      for (final prefix in subanenPrefixes) {
+        if (token.length > prefix.length + 2 && token.startsWith(prefix)) {
+          addMatches(token.substring(prefix.length), 3);
         }
       }
     }
