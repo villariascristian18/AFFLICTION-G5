@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/lexicon_entry.dart';
+import '../../models/subanen_variety.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ai_api_key_dialog.dart';
@@ -97,7 +98,11 @@ class _TranslateScreenState extends State<TranslateScreen> {
       return;
     }
 
-    final match = widget.appState.findVerifiedEntry(clean);
+    final match =
+        !_isSubanenToTarget &&
+            widget.appState.selectedSubanenVariety != SubanenVariety.central
+        ? null
+        : widget.appState.findVerifiedEntry(clean);
     String output = '';
     if (match != null) {
       if (_isSubanenToTarget) {
@@ -110,7 +115,11 @@ class _TranslateScreenState extends State<TranslateScreen> {
         output = match.subanen;
       }
     } else {
-      output = 'No exact SIL dictionary match. Tap "Ask AI" to translate.';
+      output =
+          !_isSubanenToTarget &&
+              widget.appState.selectedSubanenVariety != SubanenVariety.central
+          ? 'No verified dictionary match for ${widget.appState.selectedSubanenVariety}. Tap "Ask AI" for a best-effort translation.'
+          : 'No exact SIL dictionary match. Tap "Ask AI" to translate.';
     }
 
     setState(() {
@@ -466,6 +475,93 @@ class _TranslateScreenState extends State<TranslateScreen> {
                                         ),
                                       ],
                                     ),
+                                    if (!_isSubanenToTarget) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.language_rounded,
+                                            size: 17,
+                                            color: AppTheme.textMuted(context),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'Subanen variety',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppTheme.textBody(context),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Align(
+                                              alignment: Alignment.centerRight,
+                                              child: DropdownButtonHideUnderline(
+                                                child: DropdownButton<String>(
+                                                  value: widget
+                                                      .appState
+                                                      .selectedSubanenVariety,
+                                                  isDense: true,
+                                                  isExpanded: true,
+                                                  items: SubanenVariety.options
+                                                      .map(
+                                                        (
+                                                          variety,
+                                                        ) => DropdownMenuItem(
+                                                          value: variety,
+                                                          child: Text(
+                                                            variety,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style:
+                                                                const TextStyle(
+                                                                  fontSize: 12,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      )
+                                                      .toList(),
+                                                  onChanged: (variety) {
+                                                    if (variety == null) {
+                                                      return;
+                                                    }
+                                                    widget.appState
+                                                        .setSelectedSubanenVariety(
+                                                          variety,
+                                                        );
+                                                    _runTranslation(
+                                                      _controller.text,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (widget
+                                              .appState
+                                              .selectedSubanenVariety !=
+                                          SubanenVariety.central)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 23,
+                                            top: 2,
+                                          ),
+                                          child: Text(
+                                            'No verified references for this variety; ask a fluent speaker to review AI output.',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              color: AppTheme.textMuted(
+                                                context,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                     const SizedBox(height: 16),
 
                                     // Translated Output Text

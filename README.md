@@ -29,7 +29,10 @@ Each user supplies their own Gemini API key:
 Ask AI accepts full sentences and paragraphs in either direction. Subanen is a
 low-resource language, so generated text is a best-effort suggestion rather
 than a verified translation; have a fluent Subanen speaker review important
-translations.
+translations. When translating into Subanen, users can select Central,
+Northern, Southern, Western, or an unspecified variety. The bundled verified
+dictionary is for Central Subanen only; other variety selections are AI-only
+best efforts and are not grounded in verified variety-specific references.
 
 The key is stored in the signed-in user's private Firestore document and is
 loaded again when that account signs in. Firestore security rules restrict a

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:subanen_translator/models/lexicon_entry.dart';
+import 'package:subanen_translator/models/subanen_variety.dart';
 import 'package:subanen_translator/services/ai_translation_service.dart';
 
 void main() {
@@ -143,9 +144,76 @@ void main() {
       instruction['text'],
       contains('Never present an inferred form as dictionary-verified'),
     );
+    expect(
+      instruction['text'],
+      contains('never turn "good day" into "good evening"'),
+    );
     expect(promptText, contains('Dialect: Central Subanen'));
     expect(promptText, contains('Subanen: gompia'));
   });
+
+  test(
+    'targets the selected variety without reusing Central references',
+    () async {
+      late Map<String, dynamic> requestBody;
+      final client = MockClient((request) async {
+        requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'subanen': 'tentative text',
+                        'english': 'hello',
+                        'meaning': 'Tentative; no verified Northern reference.',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final result = await AiTranslationService.translate(
+        query: 'hello',
+        direction: 'English → Subanen',
+        dialect: SubanenVariety.northern,
+        apiKey: 'test-key',
+        dictionaryContext: [
+          LexiconEntry(
+            id: 'central-hello',
+            subanen: 'central form',
+            english: 'hello',
+            filipino: '',
+            phonetic: '',
+            dialect: SubanenVariety.central,
+          ),
+        ],
+        submittedBy: 'test-user',
+        client: client,
+      );
+
+      final prompt =
+          (requestBody['contents'] as List<dynamic>).first
+              as Map<String, dynamic>;
+      final promptText =
+          ((prompt['parts'] as List<dynamic>).first
+                  as Map<String, dynamic>)['text']
+              as String;
+
+      expect(promptText, contains('Target variety: Northern Subanen'));
+      expect(promptText, contains('Do not substitute Central Subanen forms'));
+      expect(promptText, isNot(contains('central form')));
+      expect(result.subanen, 'tentative text');
+      expect(result.dialect, SubanenVariety.northern);
+    },
+  );
 
   test(
     'sends a complete paragraph and the requested reverse direction',

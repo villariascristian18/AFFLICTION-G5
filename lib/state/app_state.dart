@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/lexicon_entry.dart';
 import '../models/managed_user_account.dart';
 import '../models/phrase_item.dart';
+import '../models/subanen_variety.dart';
 import '../models/user_profile.dart';
 import '../data/sample_data.dart';
 import '../data/dictionary_loader.dart';
@@ -119,6 +120,7 @@ class AppState extends ChangeNotifier {
   bool _isDarkMode = false;
   String _searchDirection = 'English → Subanen';
   String _selectedDialect = 'All';
+  String _selectedSubanenVariety = SubanenVariety.central;
 
   static const List<String> dialectFilters = [
     'All',
@@ -155,7 +157,7 @@ class AppState extends ChangeNotifier {
        _translationCorrectionSaver =
            translationCorrectionSaver ??
            FirebaseService.submitTranslationCorrection {
-    _lexicon = [];
+    _lexicon = [SampleData.initialLexicon.first];
     _rebuildSearchIndex();
     _pendingReviewQueue = [];
     _approvedEntries = [];
@@ -644,6 +646,7 @@ class AppState extends ChangeNotifier {
 
   String get searchDirection => _searchDirection;
   String get selectedDialect => _selectedDialect;
+  String get selectedSubanenVariety => _selectedSubanenVariety;
   String get aiApiKey =>
       _aiApiKeysByEmail[_currentUser.email.trim().toLowerCase()] ?? '';
   bool get hasAiApiKey => aiApiKey.isNotEmpty;
@@ -1099,6 +1102,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSelectedSubanenVariety(String variety) {
+    if (!SubanenVariety.options.contains(variety)) {
+      throw ArgumentError.value(variety, 'variety', 'Unknown Subanen variety');
+    }
+    if (_selectedSubanenVariety == variety) return;
+    _selectedSubanenVariety = variety;
+    notifyListeners();
+  }
+
   bool _matchesDialect(_SearchIndexItem item, String filter) {
     switch (filter) {
       case 'Noun':
@@ -1199,9 +1211,7 @@ class AppState extends ChangeNotifier {
 
     for (final item in _searchIndex) {
       if (!_matchesDialect(item, activeDialect)) continue;
-      if (item.subanenLower == clean ||
-          item.filipinoLower == clean ||
-          item.englishLower == clean) {
+      if (item.matchesExactGloss(clean)) {
         return item.entry;
       }
       final tagalogMatch =
@@ -1301,17 +1311,21 @@ class AppState extends ChangeNotifier {
     return contextMap.values.toList();
   }
 
-  Future<LexiconEntry?> searchWithAi(String query) async {
+  Future<LexiconEntry?> searchWithAi(
+    String query, {
+    String? subanenVariety,
+  }) async {
     final clean = query.trim();
     if (clean.isEmpty) return null;
+    final targetVariety = subanenVariety ?? _selectedSubanenVariety;
 
     // Prefer exact verified dictionary matches over generated suggestions.
-    final lower = clean.toLowerCase();
-    for (final item in _searchIndex) {
-      if (item.subanenLower == lower ||
-          item.englishLower == lower ||
-          (item.filipinoLower.isNotEmpty && item.filipinoLower == lower)) {
-        return item.entry;
+    if (targetVariety == SubanenVariety.central) {
+      final lower = clean.toLowerCase();
+      for (final item in _searchIndex) {
+        if (item.matchesExactGloss(lower)) {
+          return item.entry;
+        }
       }
     }
 
@@ -1320,13 +1334,15 @@ class AppState extends ChangeNotifier {
       return null;
     }
 
-    final dictionaryContext = _buildAiGroundingContext(clean);
+    final dictionaryContext = targetVariety == SubanenVariety.central
+        ? _buildAiGroundingContext(clean)
+        : const <LexiconEntry>[];
 
     try {
       return await AiTranslationService.translate(
         query: clean,
         direction: _searchDirection,
-        dialect: _selectedDialect,
+        dialect: targetVariety,
         apiKey: aiApiKey,
         dictionaryContext: dictionaryContext,
         submittedBy: _currentUser.name,
@@ -1789,6 +1805,15 @@ class _SearchIndexItem {
     required this.englishLower,
     required this.dialectLower,
   });
+
+  bool matchesExactGloss(String query) =>
+      _matchesExactAlternative(subanenLower, query) ||
+      _matchesExactAlternative(filipinoLower, query) ||
+      _matchesExactAlternative(englishLower, query);
+
+  bool _matchesExactAlternative(String field, String query) =>
+      field == query ||
+      field.split('/').any((alternative) => alternative.trim() == query);
 
   factory _SearchIndexItem.fromEntry(LexiconEntry entry) {
     return _SearchIndexItem(
