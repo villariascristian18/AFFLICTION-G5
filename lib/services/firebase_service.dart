@@ -164,6 +164,28 @@ class FirebaseService {
     });
   }
 
+  static Future<void> _createEmailAccountProfile({
+    required User user,
+    required String name,
+    required String email,
+    required UserRole role,
+  }) async {
+    await user.updateDisplayName(name);
+    await _db.collection('users').doc(user.uid).set({
+      'uid': user.uid,
+      'name': name,
+      'email': email,
+      'role': role.name,
+      'accountStatus': 'active',
+      'provider': 'email',
+      'savedCount': 0,
+      'entriesCount': 0,
+      'verifiedCount': 0,
+      'createdAt': FieldValue.serverTimestamp(),
+      'lastLoginAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
   static Future<void> _deleteSubcollection(
     CollectionReference<Map<String, dynamic>> collection,
   ) async {
@@ -451,6 +473,21 @@ class FirebaseService {
         rethrow;
       }
       if (!isDeletedAccount(snapshot.data())) {
+        if (!snapshot.exists) {
+          final role = _parseRole(null, cleanEmail);
+          await _createEmailAccountProfile(
+            user: existingUser,
+            name: cleanName,
+            email: existingUser.email ?? cleanEmail,
+            role: role,
+          );
+          return FirebaseAuthResult(
+            uid: existingUser.uid,
+            name: cleanName,
+            email: existingUser.email ?? cleanEmail,
+            role: role,
+          );
+        }
         await _auth.signOut();
         rethrow;
       }
@@ -476,22 +513,13 @@ class FirebaseService {
 
     final user = cred.user;
     if (user == null) return null;
-    await user.updateDisplayName(cleanName);
-
     final role = _parseRole(null, cleanEmail);
-    await _db.collection('users').doc(user.uid).set({
-      'uid': user.uid,
-      'name': cleanName,
-      'email': cleanEmail,
-      'role': role.name,
-      'accountStatus': 'active',
-      'provider': 'email',
-      'savedCount': 0,
-      'entriesCount': 0,
-      'verifiedCount': 0,
-      'createdAt': FieldValue.serverTimestamp(),
-      'lastLoginAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    await _createEmailAccountProfile(
+      user: user,
+      name: cleanName,
+      email: cleanEmail,
+      role: role,
+    );
 
     return FirebaseAuthResult(
       uid: user.uid,

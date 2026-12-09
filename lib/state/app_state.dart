@@ -769,7 +769,9 @@ class AppState extends ChangeNotifier {
     'user-disabled' => 'This account is disabled. Contact the administrator.',
     'email-already-in-use' =>
       'An account already uses this email. Sign in, or reset its password.',
+    'operation-not-allowed' => 'Email/password sign-up is disabled for this app. Contact the administrator.',
     'weak-password' => 'Choose a stronger password and try again.',
+    'too-short-password' => 'Choose a longer password and try again.',
     'invalid-email' => 'Enter a valid email address.',
     'deleted-account-recreation-needs-password' =>
       error.message ??
@@ -893,13 +895,21 @@ class AppState extends ChangeNotifier {
       } on FirebaseAuthException catch (error) {
         showToast(_authErrorMessage(error));
         return false;
+      } on FirebaseException catch (error) {
+        showToast(
+          'Could not save your account profile: '
+          '${error.message ?? error.code}. You can retry sign-up with the same details.',
+        );
+        return false;
       } catch (e) {
         showToast('Sign up failed: $e');
         return false;
       }
     }
-    registerAccount(name: name, email: email);
-    return true;
+    showToast(
+      'Account creation needs a Firebase connection. Check your internet connection and try again.',
+    );
+    return false;
   }
 
   Future<UserRole?> signInWithGoogle() async {

@@ -26,6 +26,11 @@ Each user supplies their own Gemini API key:
    paste the key, and save it.
 3. Use **Ask AI** on the Translate screen.
 
+Ask AI accepts full sentences and paragraphs in either direction. Subanen is a
+low-resource language, so generated text is a best-effort suggestion rather
+than a verified translation; have a fluent Subanen speaker review important
+translations.
+
 The key is stored in the signed-in user's private Firestore document and is
 loaded again when that account signs in. Firestore security rules restrict a
 user to their own key, but Firebase project administrators can access stored
@@ -44,6 +49,9 @@ administrators. Use only a personal key, never a shared project key. Free-tier
 prompts may be used to improve Google's products, so users should not submit
 sensitive personal information. Revoke any key that has already been shared
 publicly and create a replacement.
+
+Email account creation requires a Firebase connection and the Email/Password
+sign-in provider enabled in Firebase Authentication.
 
 ## Community Hub contributions
 

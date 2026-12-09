@@ -147,6 +147,68 @@ void main() {
     expect(promptText, contains('Subanen: gompia'));
   });
 
+  test(
+    'sends a complete paragraph and the requested reverse direction',
+    () async {
+      const paragraph = 'Aku migangay sog balay.\nIlan mig kan.';
+      late Map<String, dynamic> requestBody;
+      final client = MockClient((request) async {
+        requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'subanen': paragraph,
+                        'english': 'I went home.\nThey ate.',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final result = await AiTranslationService.translate(
+        query: paragraph,
+        direction: 'Subanen → English',
+        apiKey: 'test-key',
+        dictionaryContext: const [],
+        submittedBy: 'test-user',
+        client: client,
+      );
+
+      final instruction =
+          ((requestBody['systemInstruction'] as Map<String, dynamic>)['parts']
+                      as List<dynamic>)
+                  .first
+              as Map<String, dynamic>;
+      final prompt =
+          (requestBody['contents'] as List<dynamic>).first
+              as Map<String, dynamic>;
+      final promptText =
+          ((prompt['parts'] as List<dynamic>).first
+                  as Map<String, dynamic>)['text']
+              as String;
+
+      expect(promptText, contains('Translation direction: Subanen → English'));
+      expect(promptText, contains('<input_text>\n$paragraph\n</input_text>'));
+      expect(
+        instruction['text'],
+        contains(
+          'Translate the entire input, including a multi-sentence paragraph',
+        ),
+      );
+      expect(result.english, 'I went home.\nThey ate.');
+    },
+  );
+
   test('rejects a response with no translation in the requested direction', () {
     final client = MockClient(
       (_) async => http.Response(

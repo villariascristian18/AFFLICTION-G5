@@ -17,6 +17,7 @@ import 'package:subanen_translator/screens/auth/forgot_password_screen.dart';
 import 'package:subanen_translator/screens/learner/community_hub_screen.dart';
 import 'package:subanen_translator/screens/learner/home_screen.dart';
 import 'package:subanen_translator/screens/main_shell.dart';
+import 'package:subanen_translator/screens/reviewer/reviewer_screen.dart';
 
 class _MemoryAiApiKeyStorage implements AiApiKeyStorage {
   final Map<String, String> _values = {};
@@ -49,6 +50,38 @@ class _FailingAiApiKeyStorage implements AiApiKeyStorage {
 }
 
 void main() {
+  testWidgets('Reviewer verification details fit on a narrow screen', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final appState = AppState(
+      communityEntrySaver: (entry, {audioBytes}) async {},
+    );
+    appState.signIn(
+      email: 'contributor@example.com',
+      name: 'A Very Long Community Contributor Name',
+    );
+    appState.setRole(UserRole.admin);
+    await appState.submitContribution(
+      subanen: 'Mologon',
+      filipino: 'Mahirap',
+      english: 'Difficult',
+      consentGiven: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: ReviewerScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    appState.dispose();
+  });
+
   testWidgets('Forgot password does not show success without Firebase', (
     WidgetTester tester,
   ) async {

@@ -531,11 +531,28 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                             isAi: _selectedEntry!.isAiSuggestion,
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            'Submitted by ${_selectedEntry!.submittedBy}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.textMuted,
+                          Expanded(
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.person_outline,
+                                  size: 16,
+                                  color: AppColors.textMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Submitted by '
+                                    '${_selectedEntry!.submittedBy}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -572,8 +589,10 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                       const SizedBox(height: 16),
 
                       // Filipino Translation Field
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
                         children: [
                           const Text(
                             'Filipino translation',
@@ -582,8 +601,9 @@ class _ReviewerScreenState extends State<ReviewerScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
                             children: [
                               TextButton.icon(
                                 onPressed: _isAiChecking
