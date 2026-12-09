@@ -9,8 +9,10 @@ import '../../theme/app_theme.dart';
 import '../../widgets/subalingua_logo.dart';
 import '../../data/dictionary_loader.dart';
 import '../../models/user_profile.dart';
+import '../learner/reports_screen.dart';
 import '../reviewer/reviewer_screen.dart';
 import 'admin_add_word_screen.dart';
+import 'admin_backup_screen.dart';
 import 'admin_dictionary_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_recordings_screen.dart';
@@ -290,6 +292,41 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                   },
                   icon: const Icon(Icons.manage_search_outlined),
                   label: const Text('Manage approved words'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ReportsScreen(appState: state),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.assessment_outlined, size: 18),
+                        label: const Text('Reports'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  AdminBackupScreen(appState: state),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.backup_outlined, size: 18),
+                        label: const Text('Backup'),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -987,7 +1024,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             ListTile(
               leading: const Icon(Icons.history, color: Colors.white70),
               title: const Text(
-                'Audit log',
+                'Audit & security',
                 style: TextStyle(color: Colors.white70),
               ),
               onTap: () {
@@ -996,6 +1033,41 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                   context,
                   MaterialPageRoute(
                     builder: (context) => const AdminAuditScreen(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.assessment_outlined,
+                color: Colors.white70,
+              ),
+              title: const Text(
+                'Summary reports',
+                style: TextStyle(color: Colors.white70),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ReportsScreen(appState: state),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.backup_outlined, color: Colors.white70),
+              title: const Text(
+                'Backup & recovery',
+                style: TextStyle(color: Colors.white70),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AdminBackupScreen(appState: state),
                   ),
                 );
               },

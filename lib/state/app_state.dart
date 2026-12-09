@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +16,7 @@ import '../data/tagalog_bridge.dart';
 import '../services/ai_api_key_storage.dart';
 import '../services/ai_translation_service.dart';
 import '../services/firebase_service.dart';
+import '../services/security_utils.dart';
 
 typedef CommunityEntrySaver = Future<void> Function(
   LexiconEntry entry, {
@@ -29,17 +32,26 @@ typedef TranslationCorrectionSaver = Future<void> Function({
 });
 
 class TranslationHistoryItem {
+  final String? id;
   final String sourceText;
   final String translatedText;
   final String direction;
   final DateTime timestamp;
 
   const TranslationHistoryItem({
+    this.id,
     required this.sourceText,
     required this.translatedText,
     required this.direction,
     required this.timestamp,
   });
+
+  Map<String, dynamic> toJson() => {
+    'sourceText': sourceText,
+    'translatedText': translatedText,
+    'direction': direction,
+    'timestamp': timestamp.toUtc().toIso8601String(),
+  };
 }
 
 class AppNotification {
@@ -140,12 +152,17 @@ class AppState extends ChangeNotifier {
   final AiApiKeyStorage _aiApiKeyStorage;
   final CommunityEntrySaver _communityEntrySaver;
   final TranslationCorrectionSaver _translationCorrectionSaver;
+  final LoginRateLimiter _loginRateLimiter = LoginRateLimiter();
   StreamSubscription<dynamic>? _accountStatusSubscription;
   String? _accountRestrictionReason;
   bool _isHandlingAccountRestriction = false;
   bool _isHandlingAccountDeletion = false;
   bool _accountDeletedNeedsRegistration = false;
+  bool _disposed = false;
   String? _communitySyncError;
+
+  bool get isLoginLocked => _loginRateLimiter.isLocked;
+  int get loginLockRemainingSeconds => _loginRateLimiter.remainingSeconds;
 
   AppState({
     AiApiKeyStorage? aiApiKeyStorage,
@@ -322,6 +339,20 @@ class AppState extends ChangeNotifier {
           final restriction = FirebaseService.accountRestrictionFrom(data);
           if (restriction != null) {
             unawaited(_handleAccountRestriction(restriction));
+            return;
+          }
+          if (data != null) {
+            final updatedRole = FirebaseService.parseRole(
+              data['role'] as String?,
+              _currentUser.email,
+            );
+            if (updatedRole != _currentUser.role) {
+              _currentUser = _currentUser.copyWith(role: updatedRole);
+              showToast(
+                'Your account role is now ${updatedRole.displayName}.',
+              );
+              notifyListeners();
+            }
           }
         },
         onError: (Object error, StackTrace stackTrace) {
@@ -348,12 +379,14 @@ class AppState extends ChangeNotifier {
     } on FirebaseException catch (error) {
       debugPrint('Failed to sign out restricted account: ${error.message}');
     }
-    _aiApiKeysByEmail.clear();
-    _loadedAiApiKeyUsers.clear();
+    _clearUserSessionData();
     _currentUser = _currentUser.copyWith(
       name: 'Guest Learner',
       email: 'guest@subanen.app',
       role: UserRole.learner,
+      savedCount: 0,
+      entriesCount: 0,
+      verifiedCount: 0,
     );
     _isHandlingAccountRestriction = false;
     notifyListeners();
@@ -377,14 +410,7 @@ class AppState extends ChangeNotifier {
     } on FirebaseException catch (error) {
       debugPrint('Failed to sign out deleted account: ${error.message}');
     }
-    _aiApiKeysByEmail.clear();
-    _loadedAiApiKeyUsers.clear();
-    _translationHistory.clear();
-    _recentSearches.clear();
-    _lexicon = _lexicon
-        .map((entry) => entry.isSaved ? entry.copyWith(isSaved: false) : entry)
-        .toList();
-    _rebuildSearchIndex();
+    _clearUserSessionData();
     _currentUser = _currentUser.copyWith(
       name: 'Guest Learner',
       email: 'guest@subanen.app',
@@ -398,8 +424,87 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _clearUserSessionData() {
+    _aiApiKeysByEmail.clear();
+    _loadedAiApiKeyUsers.clear();
+    _translationHistory.clear();
+    _recentSearches.clear();
+    _pendingReviewQueue.clear();
+    _rejectedEntries.clear();
+    _notifications.clear();
+    _studyStreak = 0;
+    _wordsLearnedToday = 0;
+    _lexicon = _lexicon
+        .map((entry) => entry.isSaved ? entry.copyWith(isSaved: false) : entry)
+        .toList();
+    _rebuildSearchIndex();
+  }
+
+  Future<void> _hydrateUserWorkspace() async {
+    if (!FirebaseService.hasSignedInUser) return;
+    try {
+      final results = await Future.wait([
+        FirebaseService.fetchTranslationHistory(),
+        FirebaseService.fetchSavedWordIds(),
+        FirebaseService.fetchUserNotifications(),
+      ]);
+      final historyRows = results[0] as List<Map<String, dynamic>>;
+      final savedIds = results[1] as Set<String>;
+      final notificationRows = results[2] as List<Map<String, dynamic>>;
+
+      _translationHistory
+        ..clear()
+        ..addAll(
+          historyRows.map((row) {
+            final ts = row['timestamp'];
+            return TranslationHistoryItem(
+              id: row['id'] as String?,
+              sourceText: (row['sourceText'] as String?) ?? '',
+              translatedText: (row['translatedText'] as String?) ?? '',
+              direction: (row['direction'] as String?) ?? 'English → Subanen',
+              timestamp: ts is Timestamp ? ts.toDate() : DateTime.now(),
+            );
+          }).where((item) => item.sourceText.isNotEmpty),
+        );
+
+      if (savedIds.isNotEmpty) {
+        _lexicon = _lexicon
+            .map(
+              (entry) => savedIds.contains(entry.id)
+                  ? entry.copyWith(isSaved: true)
+                  : entry,
+            )
+            .toList();
+        _rebuildSearchIndex();
+        _currentUser = _currentUser.copyWith(savedCount: savedIds.length);
+      }
+
+      if (notificationRows.isNotEmpty) {
+        _notifications
+          ..clear()
+          ..addAll(
+            notificationRows.map((row) {
+              final ts = row['timestamp'];
+              return AppNotification(
+                id: (row['id'] as String?) ?? 'notif',
+                title: (row['title'] as String?) ?? 'Update',
+                body: (row['body'] as String?) ?? '',
+                timestamp: ts is Timestamp ? ts.toDate() : DateTime.now(),
+                isRead: (row['isRead'] as bool?) ?? false,
+                type: (row['type'] as String?) ?? 'dictionary',
+              );
+            }),
+          );
+      }
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Failed to hydrate user workspace: $error');
+    }
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_accountStatusSubscription?.cancel());
     super.dispose();
   }
@@ -503,6 +608,7 @@ class AppState extends ChangeNotifier {
           )
           .toList();
       _lexicon.addAll(additions);
+      if (_disposed) return;
       if (additions.isNotEmpty || overrides.isNotEmpty) {
         _rebuildSearchIndex();
         notifyListeners();
@@ -531,11 +637,15 @@ class AppState extends ChangeNotifier {
       _lexicon.where((e) => e.isSaved).toList(growable: false);
   List<LexiconEntry> get myContributions {
     final name = _currentUser.name.trim().toLowerCase();
+    final uid = FirebaseService.currentUserUid;
     return [
       ..._pendingReviewQueue,
       ..._approvedEntries,
       ..._rejectedEntries,
-    ].where((e) => e.submittedBy.trim().toLowerCase() == name).toList();
+    ].where((e) {
+      if (uid != null && e.ownerUid == uid) return true;
+      return e.submittedBy.trim().toLowerCase() == name;
+    }).toList();
   }
 
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
@@ -608,14 +718,37 @@ class AppState extends ChangeNotifier {
     if (_wordsLearnedToday == 10) {
       _studyStreak += 1;
     }
+    unawaited(
+      FirebaseService.updateUserPreferences(
+        studyStreak: _studyStreak,
+        wordsLearnedToday: _wordsLearnedToday,
+      ).catchError((Object _) {}),
+    );
     notifyListeners();
   }
 
-  void markAllNotificationsRead() {
+  Future<void> markAllNotificationsRead() async {
     for (int i = 0; i < _notifications.length; i++) {
       _notifications[i] = _notifications[i].copyWith(isRead: true);
     }
     notifyListeners();
+    try {
+      await FirebaseService.markAllUserNotificationsRead();
+    } catch (error) {
+      debugPrint('Failed to mark notifications read: $error');
+    }
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    final idx = _notifications.indexWhere((n) => n.id == id);
+    if (idx == -1 || _notifications[idx].isRead) return;
+    _notifications[idx] = _notifications[idx].copyWith(isRead: true);
+    notifyListeners();
+    try {
+      await FirebaseService.markUserNotificationRead(id);
+    } catch (error) {
+      debugPrint('Failed to mark notification read: $error');
+    }
   }
 
   void addNotification({
@@ -623,15 +756,20 @@ class AppState extends ChangeNotifier {
     required String body,
     String type = 'community',
   }) {
-    _notifications.insert(
-      0,
-      AppNotification(
-        id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
+    final notification = AppNotification(
+      id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      body: body,
+      timestamp: DateTime.now(),
+      type: type,
+    );
+    _notifications.insert(0, notification);
+    unawaited(
+      FirebaseService.createUserNotification(
         title: title,
         body: body,
-        timestamp: DateTime.now(),
         type: type,
-      ),
+      ).catchError((Object _) => null),
     );
     notifyListeners();
   }
@@ -641,6 +779,11 @@ class AppState extends ChangeNotifier {
 
   void toggleThemeMode() {
     _isDarkMode = !_isDarkMode;
+    unawaited(
+      FirebaseService.updateUserPreferences(
+        isDarkMode: _isDarkMode,
+      ).catchError((Object _) {}),
+    );
     notifyListeners();
   }
 
@@ -755,40 +898,37 @@ class AppState extends ChangeNotifier {
       name: session.name,
       email: session.email,
       role: session.role,
+      reviewNotifications: session.reviewNotifications,
+      autoplayPronunciation: session.autoplayPronunciation,
+      requestedReviewer: session.requestedReviewer,
     );
+    _isDarkMode = session.isDarkMode;
+    _studyStreak = session.studyStreak;
+    _wordsLearnedToday = session.wordsLearnedToday;
     _isSignedIn = true;
     _watchAccountStatus(session.uid);
     unawaited(_loadFullDictionary());
     unawaited(syncCommunityFromFirebase());
+    unawaited(_hydrateUserWorkspace());
     notifyListeners();
   }
 
-  String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
-    'invalid-credential' || 'wrong-password' || 'user-not-found' =>
-      'Email or password is incorrect. If you forgot it, use Forgot password.',
-    'too-many-requests' =>
-      'Too many sign-in attempts. Wait a little and try again.',
-    'network-request-failed' => 'Check your internet connection and try again.',
-    'user-disabled' => 'This account is disabled. Contact the administrator.',
-    'email-already-in-use' =>
-      'An account already uses this email. Sign in, or reset its password.',
-    'operation-not-allowed' => 'Email/password sign-up is disabled for this app. Contact the administrator.',
-    'weak-password' => 'Choose a stronger password and try again.',
-    'too-short-password' => 'Choose a longer password and try again.',
-    'invalid-email' => 'Enter a valid email address.',
-    'deleted-account-recreation-needs-password' =>
-      error.message ??
-          'Use the existing password for this email, or reset it first.',
-    _ => error.message ?? 'Authentication failed (${error.code}).',
-  };
+  String _authErrorMessage(FirebaseAuthException error) =>
+      SecurityUtils.safeErrorMessage(error);
 
   Future<UserRole?> signInWithEmailPassword({
     required String email,
     required String password,
   }) async {
     final cleanEmail = email.trim();
-    if (!cleanEmail.contains('@') || password.isEmpty) {
+    if (!SecurityUtils.isValidEmail(cleanEmail) || password.isEmpty) {
       showToast('Enter a valid email and password.');
+      return null;
+    }
+    if (_loginRateLimiter.isLocked) {
+      showToast(
+        'Too many failed attempts. Wait ${_loginRateLimiter.remainingSeconds}s and try again.',
+      );
       return null;
     }
     if (FirebaseService.isAvailable) {
@@ -798,16 +938,24 @@ class AppState extends ChangeNotifier {
           password: password,
         );
         if (res != null) {
+          _loginRateLimiter.reset();
           _currentUser = _currentUser.copyWith(
             id: res.uid,
             name: res.name,
             email: res.email,
             role: res.role,
+            reviewNotifications: res.reviewNotifications,
+            autoplayPronunciation: res.autoplayPronunciation,
+            requestedReviewer: res.requestedReviewer,
           );
+          _isDarkMode = res.isDarkMode;
+          _studyStreak = res.studyStreak;
+          _wordsLearnedToday = res.wordsLearnedToday;
           _isSignedIn = true;
           _watchAccountStatus(res.uid);
           unawaited(_loadFullDictionary());
           unawaited(syncCommunityFromFirebase());
+          unawaited(_hydrateUserWorkspace());
           showToast('Signed in as ${res.name}.');
           notifyListeners();
           return res.role;
@@ -820,29 +968,47 @@ class AppState extends ChangeNotifier {
         showToast(error.message);
         return null;
       } on FirebaseAuthException catch (error) {
-        showToast(_authErrorMessage(error));
+        final lockedNow = _loginRateLimiter.recordFailure();
+        if (lockedNow) {
+          showToast(
+            'Too many failed attempts. Sign-in locked for ${SecurityUtils.lockoutDuration.inSeconds} seconds.',
+          );
+        } else {
+          showToast(_authErrorMessage(error));
+        }
         return null;
       } catch (e) {
-        showToast('Sign in failed: $e');
+        _loginRateLimiter.recordFailure();
+        showToast(
+          SecurityUtils.safeErrorMessage(
+            e,
+            fallback: 'Sign in failed. Please check your credentials.',
+          ),
+        );
         return null;
       }
       return null;
     }
 
-    final isAdmin =
-        cleanEmail.toLowerCase() == FirebaseService.adminEmail &&
-        password == FirebaseService.adminPassword;
-    signIn(email: cleanEmail);
-    if (isAdmin) {
-      setRole(UserRole.admin);
-      return UserRole.admin;
+    if (SecurityUtils.isTestEnvironment) {
+      final isAdmin = cleanEmail.toLowerCase() == FirebaseService.adminEmail;
+      signIn(email: cleanEmail);
+      if (isAdmin) {
+        setRole(UserRole.admin);
+        return UserRole.admin;
+      }
+      return _currentUser.role;
     }
-    return _currentUser.role;
+
+    showToast(
+      'Sign in requires a Firebase connection. Check your internet connection and try again.',
+    );
+    return null;
   }
 
   Future<bool> sendPasswordResetEmail(String email) async {
     final cleanEmail = email.trim();
-    if (!cleanEmail.contains('@')) {
+    if (!SecurityUtils.isValidEmail(cleanEmail)) {
       showToast('Enter a valid email address.');
       return false;
     }
@@ -860,7 +1026,9 @@ class AppState extends ChangeNotifier {
       showToast('Could not send reset email: ${_authErrorMessage(error)}');
       return false;
     } on FirebaseException catch (error) {
-      showToast('Could not send reset email: ${error.message ?? error.code}');
+      showToast(
+        'Could not send reset email: ${SecurityUtils.safeErrorMessage(error)}',
+      );
       return false;
     }
   }
@@ -870,14 +1038,29 @@ class AppState extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    final cleanName = SecurityUtils.sanitizeInput(
+      name,
+      maxLength: SecurityUtils.maxNameLength,
+    );
+    final cleanEmail = email.trim();
+    if (cleanName.isEmpty || !SecurityUtils.isValidEmail(cleanEmail)) {
+      showToast('Enter your full name and a valid email address.');
+      return false;
+    }
+    final passwordIssue = SecurityUtils.validatePasswordStrength(password);
+    if (passwordIssue != null) {
+      showToast(passwordIssue);
+      return false;
+    }
     if (FirebaseService.isAvailable) {
       try {
         final res = await FirebaseService.registerWithEmail(
-          name: name,
-          email: email,
+          name: cleanName,
+          email: cleanEmail,
           password: password,
         );
         if (res != null) {
+          _loginRateLimiter.reset();
           _currentUser = _currentUser.copyWith(
             id: res.uid,
             name: res.name,
@@ -891,6 +1074,7 @@ class AppState extends ChangeNotifier {
           _watchAccountStatus(res.uid);
           unawaited(_loadFullDictionary());
           unawaited(syncCommunityFromFirebase());
+          unawaited(_hydrateUserWorkspace());
           showToast('Account created for ${res.name}.');
           notifyListeners();
           return true;
@@ -901,11 +1085,16 @@ class AppState extends ChangeNotifier {
       } on FirebaseException catch (error) {
         showToast(
           'Could not save your account profile: '
-          '${error.message ?? error.code}. You can retry sign-up with the same details.',
+          '${SecurityUtils.safeErrorMessage(error)} You can retry sign-up with the same details.',
         );
         return false;
       } catch (e) {
-        showToast('Sign up failed: $e');
+        showToast(
+          SecurityUtils.safeErrorMessage(
+            e,
+            fallback: 'Sign up failed. Please try again.',
+          ),
+        );
         return false;
       }
     }
@@ -923,16 +1112,24 @@ class AppState extends ChangeNotifier {
           showToast('Google sign-in cancelled.');
           return null;
         }
+        _loginRateLimiter.reset();
         _currentUser = _currentUser.copyWith(
           id: res.uid,
           name: res.name,
           email: res.email,
           role: res.role,
+          reviewNotifications: res.reviewNotifications,
+          autoplayPronunciation: res.autoplayPronunciation,
+          requestedReviewer: res.requestedReviewer,
         );
+        _isDarkMode = res.isDarkMode;
+        _studyStreak = res.studyStreak;
+        _wordsLearnedToday = res.wordsLearnedToday;
         _isSignedIn = true;
         _watchAccountStatus(res.uid);
         unawaited(_loadFullDictionary());
         unawaited(syncCommunityFromFirebase());
+        unawaited(_hydrateUserWorkspace());
         showToast('Signed in with Google as ${res.name}.');
         notifyListeners();
         return res.role;
@@ -941,7 +1138,12 @@ class AppState extends ChangeNotifier {
         showToast(error.message);
         return null;
       } catch (e) {
-        showToast('Google sign-in failed: $e');
+        showToast(
+          SecurityUtils.safeErrorMessage(
+            e,
+            fallback: 'Google sign-in failed. Please try again.',
+          ),
+        );
         return null;
       }
     }
@@ -963,15 +1165,25 @@ class AppState extends ChangeNotifier {
   Future<void> signOut() async {
     await _accountStatusSubscription?.cancel();
     _accountStatusSubscription = null;
+    if (FirebaseService.hasSignedInUser) {
+      await FirebaseService.recordSecurityActivity(
+        action: 'User signed out',
+        details: 'Session ended cleanly by user.',
+      );
+    }
     await FirebaseService.signOut();
-    _aiApiKeysByEmail.clear();
-    _loadedAiApiKeyUsers.clear();
+    _clearUserSessionData();
     _accountRestrictionReason = null;
     _isSignedIn = false;
     _currentUser = _currentUser.copyWith(
+      id: 'usr-guest',
       name: 'Guest Learner',
       email: 'guest@subanen.app',
       role: UserRole.learner,
+      savedCount: 0,
+      entriesCount: 0,
+      verifiedCount: 0,
+      requestedReviewer: false,
     );
     showToast('Signed out.');
     notifyListeners();
@@ -1016,44 +1228,93 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  void addTranslationHistory({
+  Future<void> addTranslationHistory({
     required String sourceText,
     required String translatedText,
     required String direction,
-  }) {
-    final s = sourceText.trim();
-    final t = translatedText.trim();
+  }) async {
+    final s = SecurityUtils.sanitizeInput(
+      sourceText,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final t = SecurityUtils.sanitizeInput(
+      translatedText,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
     if (s.isEmpty || t.isEmpty) return;
     _translationHistory.removeWhere(
       (item) =>
           item.sourceText.toLowerCase() == s.toLowerCase() &&
           item.direction == direction,
     );
-    _translationHistory.insert(
-      0,
-      TranslationHistoryItem(
-        sourceText: s,
-        translatedText: t,
-        direction: direction,
-        timestamp: DateTime.now(),
-      ),
-    );
-    if (_translationHistory.length > 50) {
-      _translationHistory.removeRange(50, _translationHistory.length);
-    }
-    FirebaseService.saveTranslationHistory(
+    final newItem = TranslationHistoryItem(
       sourceText: s,
       translatedText: t,
       direction: direction,
+      timestamp: DateTime.now(),
     );
+    _translationHistory.insert(0, newItem);
+    if (_translationHistory.length > 50) {
+      _translationHistory.removeRange(50, _translationHistory.length);
+    }
     notifyListeners();
+    try {
+      final docId = await FirebaseService.saveTranslationHistory(
+        sourceText: s,
+        translatedText: t,
+        direction: direction,
+      );
+      if (docId != null) {
+        final idx = _translationHistory.indexOf(newItem);
+        if (idx != -1) {
+          _translationHistory[idx] = TranslationHistoryItem(
+            id: docId,
+            sourceText: s,
+            translatedText: t,
+            direction: direction,
+            timestamp: newItem.timestamp,
+          );
+          notifyListeners();
+        }
+      }
+    } catch (error) {
+      debugPrint('Failed to save translation history: $error');
+    }
   }
 
-  void clearTranslationHistory() {
+  Future<void> deleteHistoryItem(int index) async {
+    if (index < 0 || index >= _translationHistory.length) return;
+    final removed = _translationHistory.removeAt(index);
+    notifyListeners();
+    if (removed.id != null) {
+      try {
+        await FirebaseService.deleteTranslationHistoryItem(removed.id!);
+      } catch (error) {
+        showToast(
+          SecurityUtils.safeErrorMessage(
+            error,
+            fallback: 'Could not delete history item.',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> clearTranslationHistory() async {
     _translationHistory.clear();
     _recentSearches.clear();
-    showToast('Translation history cleared.');
     notifyListeners();
+    try {
+      await FirebaseService.clearTranslationHistory();
+      showToast('Translation history cleared.');
+    } catch (error) {
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Cleared local history, but cloud sync failed.',
+        ),
+      );
+    }
   }
 
   void setRole(UserRole role) {
@@ -1061,17 +1322,38 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateName(String name) {
-    _currentUser = _currentUser.copyWith(
-      name: name.trim().isEmpty ? 'Your name' : name.trim(),
+  Future<void> updateName(String name) async {
+    final clean = SecurityUtils.sanitizeInput(
+      name,
+      maxLength: SecurityUtils.maxNameLength,
     );
-    showToast('Profile updated.');
+    final nextName = clean.isEmpty ? 'Your name' : clean;
+    final previousName = _currentUser.name;
+    _currentUser = _currentUser.copyWith(name: nextName);
     notifyListeners();
+    try {
+      await FirebaseService.updateUserProfileName(nextName);
+      showToast('Profile updated.');
+    } catch (error) {
+      _currentUser = _currentUser.copyWith(name: previousName);
+      notifyListeners();
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Could not save profile name.',
+        ),
+      );
+    }
   }
 
   void toggleReviewNotifications() {
     _currentUser = _currentUser.copyWith(
       reviewNotifications: !_currentUser.reviewNotifications,
+    );
+    unawaited(
+      FirebaseService.updateUserPreferences(
+        reviewNotifications: _currentUser.reviewNotifications,
+      ).catchError((Object _) {}),
     );
     notifyListeners();
   }
@@ -1080,14 +1362,215 @@ class AppState extends ChangeNotifier {
     _currentUser = _currentUser.copyWith(
       autoplayPronunciation: !_currentUser.autoplayPronunciation,
     );
+    unawaited(
+      FirebaseService.updateUserPreferences(
+        autoplayPronunciation: _currentUser.autoplayPronunciation,
+      ).catchError((Object _) {}),
+    );
     notifyListeners();
   }
 
-  void requestReviewerRole() {
+  Future<void> requestReviewerRole() async {
     if (!_currentUser.requestedReviewer) {
       _currentUser = _currentUser.copyWith(requestedReviewer: true);
-      showToast('Request sent. An admin will review it.');
       notifyListeners();
+      try {
+        await FirebaseService.updateUserPreferences(requestedReviewer: true);
+        await FirebaseService.recordSecurityActivity(
+          action: 'Requested reviewer role',
+          details: 'User requested elevated reviewer access.',
+        );
+      } catch (error) {
+        debugPrint('Failed to persist role request: $error');
+      }
+      showToast('Request sent. An admin will review it.');
+    }
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      await FirebaseService.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      showToast('Password updated.');
+      return true;
+    } catch (error) {
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Could not update password.',
+        ),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> deleteOwnAccount({String? currentPassword}) async {
+    try {
+      await _accountStatusSubscription?.cancel();
+      _accountStatusSubscription = null;
+      await FirebaseService.deleteOwnAccount(currentPassword: currentPassword);
+      _clearUserSessionData();
+      _isSignedIn = false;
+      _currentUser = _currentUser.copyWith(
+        id: 'usr-guest',
+        name: 'Guest Learner',
+        email: 'guest@subanen.app',
+        role: UserRole.learner,
+        savedCount: 0,
+        entriesCount: 0,
+        verifiedCount: 0,
+        requestedReviewer: false,
+      );
+      showToast('Your account profile has been deleted.');
+      notifyListeners();
+      return true;
+    } catch (error) {
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Could not delete account.',
+        ),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> submitSecurityReport({
+    required String category,
+    required String description,
+    String targetReference = '',
+  }) async {
+    try {
+      await FirebaseService.submitSecurityReport(
+        category: category,
+        description: description,
+        targetReference: targetReference,
+      );
+      addNotification(
+        title: 'Security Report Submitted',
+        body: 'Your $category report was logged for administrator review.',
+        type: 'security',
+      );
+      showToast('Security report submitted to administrators.');
+      return true;
+    } catch (error) {
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Could not submit security report.',
+        ),
+      );
+      return false;
+    }
+  }
+
+  String exportPersonalBackupJson() {
+    final savedIds = savedLexiconEntries.map((e) => e.id).toList();
+    return const JsonEncoder.withIndent('  ').convert({
+      'app': 'SubaLingua',
+      'schemaVersion': 1,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'user': {'name': _currentUser.name, 'email': _currentUser.email},
+      'savedWordIds': savedIds,
+      'history': _translationHistory.map((item) => item.toJson()).toList(),
+    });
+  }
+
+  Future<bool> restorePersonalBackupJson(String rawJson) async {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Backup must be a JSON object.');
+      }
+      final savedIdsRaw = decoded['savedWordIds'];
+      final historyRaw = decoded['history'];
+      if (savedIdsRaw is! List || historyRaw is! List) {
+        throw const FormatException(
+          'Backup JSON is missing savedWordIds or history.',
+        );
+      }
+
+      final targetIds = savedIdsRaw.whereType<String>().toSet();
+      var restoredSavedCount = 0;
+      for (var i = 0; i < _lexicon.length; i++) {
+        final entry = _lexicon[i];
+        if (targetIds.contains(entry.id) && !entry.isSaved) {
+          final updated = entry.copyWith(isSaved: true);
+          _lexicon[i] = updated;
+          restoredSavedCount++;
+          unawaited(
+            FirebaseService.saveBookmark(
+              entry: updated,
+              isSaved: true,
+            ).catchError((Object _) {}),
+          );
+        }
+      }
+      if (restoredSavedCount > 0) {
+        _rebuildSearchIndex();
+        _currentUser = _currentUser.copyWith(
+          savedCount: savedLexiconEntries.length,
+        );
+      }
+
+      var restoredHistoryCount = 0;
+      for (final raw in historyRaw.reversed) {
+        if (raw is! Map) continue;
+        final source = (raw['sourceText'] as String?)?.trim() ?? '';
+        final target = (raw['translatedText'] as String?)?.trim() ?? '';
+        final direction =
+            (raw['direction'] as String?)?.trim() ?? 'English → Subanen';
+        if (source.isEmpty || target.isEmpty) continue;
+        final exists = _translationHistory.any(
+          (h) =>
+              h.sourceText.toLowerCase() == source.toLowerCase() &&
+              h.direction == direction,
+        );
+        if (!exists) {
+          final tsRaw = raw['timestamp'];
+          final ts = tsRaw is String
+              ? (DateTime.tryParse(tsRaw) ?? DateTime.now())
+              : DateTime.now();
+          _translationHistory.insert(
+            0,
+            TranslationHistoryItem(
+              sourceText: source,
+              translatedText: target,
+              direction: direction,
+              timestamp: ts,
+            ),
+          );
+          restoredHistoryCount++;
+          unawaited(
+            FirebaseService.saveTranslationHistory(
+              sourceText: source,
+              translatedText: target,
+              direction: direction,
+            ).catchError((Object _) => null),
+          );
+        }
+      }
+      if (_translationHistory.length > 50) {
+        _translationHistory.removeRange(50, _translationHistory.length);
+      }
+      showToast(
+        'Restored $restoredSavedCount saved words and $restoredHistoryCount history items.',
+      );
+      notifyListeners();
+      return true;
+    } catch (error) {
+      showToast(
+        SecurityUtils.safeErrorMessage(
+          error,
+          fallback: 'Invalid backup JSON.',
+        ),
+      );
+      return false;
     }
   }
 
@@ -1379,9 +1862,21 @@ class AppState extends ChangeNotifier {
       _currentUser = _currentUser.copyWith(
         savedCount: newSaved
             ? _currentUser.savedCount + 1
-            : _currentUser.savedCount - 1,
+            : (_currentUser.savedCount > 0 ? _currentUser.savedCount - 1 : 0),
       );
-      FirebaseService.saveBookmark(entry: updated, isSaved: newSaved);
+      unawaited(
+        FirebaseService.saveBookmark(
+          entry: updated,
+          isSaved: newSaved,
+        ).catchError((Object error) {
+          showToast(
+            SecurityUtils.safeErrorMessage(
+              error,
+              fallback: 'Could not sync bookmark.',
+            ),
+          );
+        }),
+      );
       showToast(newSaved ? 'Saved to your words.' : 'Removed from your words.');
       notifyListeners();
     }
@@ -1400,6 +1895,32 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  bool hasDuplicateEntry({
+    required String subanen,
+    required String filipino,
+    required String english,
+    String? excludeId,
+  }) {
+    final normSub = SecurityUtils.normalizeLexiconKey(subanen);
+    final normFil = SecurityUtils.normalizeLexiconKey(filipino);
+    final normEng = SecurityUtils.normalizeLexiconKey(english);
+    if (normSub.isEmpty) return false;
+    final allEntries = [..._lexicon, ..._pendingReviewQueue];
+    return allEntries.any((entry) {
+      if (excludeId != null && entry.id == excludeId) return false;
+      if (SecurityUtils.normalizeLexiconKey(entry.subanen) != normSub) {
+        return false;
+      }
+      final sameFil =
+          normFil.isNotEmpty &&
+          SecurityUtils.normalizeLexiconKey(entry.filipino) == normFil;
+      final sameEng =
+          normEng.isNotEmpty &&
+          SecurityUtils.normalizeLexiconKey(entry.english) == normEng;
+      return sameFil || sameEng;
+    });
+  }
+
   Future<bool> submitContribution({
     required String subanen,
     required String filipino,
@@ -1413,18 +1934,47 @@ class AppState extends ChangeNotifier {
       showToast('Consent is required before submitting a community entry.');
       return false;
     }
+    final cleanSub = SecurityUtils.sanitizeInput(
+      subanen,
+      maxLength: SecurityUtils.maxWordLength,
+    );
+    final cleanFil = SecurityUtils.sanitizeInput(
+      filipino,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final cleanEng = SecurityUtils.sanitizeInput(
+      english,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final cleanExample = SecurityUtils.sanitizeInput(
+      example ?? '',
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    if (cleanSub.isEmpty || cleanFil.isEmpty || cleanEng.isEmpty) {
+      showToast('Subanen, Filipino, and English fields are required.');
+      return false;
+    }
+    if (hasDuplicateEntry(
+      subanen: cleanSub,
+      filipino: cleanFil,
+      english: cleanEng,
+    )) {
+      showToast('A matching entry for "$cleanSub" already exists.');
+      return false;
+    }
+
     final id = 'contrib-${DateTime.now().microsecondsSinceEpoch}';
     final submittedAt = DateTime.now();
     final newEntry = LexiconEntry(
       id: id,
-      subanen: subanen.trim(),
-      phonetic: '/${subanen.trim().toLowerCase()}/',
-      filipino: filipino.trim(),
-      english: english.trim(),
-      partOfSpeech: subanen.trim().contains(' ') ? 'Phrase' : 'Word',
+      subanen: cleanSub,
+      phonetic: '/${cleanSub.toLowerCase()}/',
+      filipino: cleanFil,
+      english: cleanEng,
+      partOfSpeech: cleanSub.contains(' ') ? 'Phrase' : 'Word',
       meaning:
           'Contributed by ${_currentUser.name} awaiting community speaker verification.',
-      exampleSubanen: example?.trim() ?? '',
+      exampleSubanen: cleanExample,
       exampleFilipino: '',
       exampleEnglish: '',
       culturalNote: 'Submitted with informed speaker consent to safeguard Subanen heritage.',
@@ -1452,12 +2002,129 @@ class AppState extends ChangeNotifier {
     _currentUser = _currentUser.copyWith(
       entriesCount: _currentUser.entriesCount + 1,
     );
+    unawaited(
+      FirebaseService.updateUserPreferences(
+        entriesCount: _currentUser.entriesCount,
+      ).catchError((Object _) {}),
+    );
     addNotification(
       title: 'Word Submitted for Review',
       body: '"${newEntry.subanen}" is awaiting admin verification.',
       type: 'community',
     );
     showToast('Submitted for review. Thank you for contributing!');
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> updateOwnContribution({
+    required String entryId,
+    required String subanen,
+    required String filipino,
+    required String english,
+    String? example,
+  }) async {
+    final cleanSub = SecurityUtils.sanitizeInput(
+      subanen,
+      maxLength: SecurityUtils.maxWordLength,
+    );
+    final cleanFil = SecurityUtils.sanitizeInput(
+      filipino,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final cleanEng = SecurityUtils.sanitizeInput(
+      english,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final cleanExample = SecurityUtils.sanitizeInput(
+      example ?? '',
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    if (cleanSub.isEmpty || cleanFil.isEmpty || cleanEng.isEmpty) {
+      showToast('Subanen, Filipino, and English fields are required.');
+      return false;
+    }
+    if (hasDuplicateEntry(
+      subanen: cleanSub,
+      filipino: cleanFil,
+      english: cleanEng,
+      excludeId: entryId,
+    )) {
+      showToast('A matching entry for "$cleanSub" already exists.');
+      return false;
+    }
+
+    final pendingIdx = _pendingReviewQueue.indexWhere((e) => e.id == entryId);
+    final rejectedIdx = _rejectedEntries.indexWhere((e) => e.id == entryId);
+    final existing = pendingIdx != -1
+        ? _pendingReviewQueue[pendingIdx]
+        : (rejectedIdx != -1 ? _rejectedEntries[rejectedIdx] : null);
+    if (existing == null) return false;
+    if (existing.ownerUid != null &&
+        FirebaseService.currentUserUid != null &&
+        existing.ownerUid != FirebaseService.currentUserUid) {
+      showToast('You can modify only your own submissions.');
+      return false;
+    }
+
+    final updated = existing.copyWith(
+      subanen: cleanSub,
+      phonetic: '/${cleanSub.toLowerCase()}/',
+      filipino: cleanFil,
+      english: cleanEng,
+      partOfSpeech: cleanSub.contains(' ') ? 'Phrase' : 'Word',
+      exampleSubanen: cleanExample,
+      status: EntryStatus.pending,
+      isVerified: false,
+      reviewerNotes: '',
+    );
+    if (!await _saveCommunityEntry(updated)) return false;
+
+    if (pendingIdx != -1) {
+      _pendingReviewQueue[pendingIdx] = updated;
+    } else if (rejectedIdx != -1) {
+      _rejectedEntries.removeAt(rejectedIdx);
+      _pendingReviewQueue.insert(0, updated);
+    }
+    showToast('Submission updated and returned to review queue.');
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> deleteOwnContribution(String entryId) async {
+    final pendingIdx = _pendingReviewQueue.indexWhere((e) => e.id == entryId);
+    final rejectedIdx = _rejectedEntries.indexWhere((e) => e.id == entryId);
+    final existing = pendingIdx != -1
+        ? _pendingReviewQueue[pendingIdx]
+        : (rejectedIdx != -1 ? _rejectedEntries[rejectedIdx] : null);
+    if (existing == null) return false;
+    if (existing.ownerUid != null &&
+        FirebaseService.currentUserUid != null &&
+        existing.ownerUid != FirebaseService.currentUserUid) {
+      showToast('You can delete only your own submissions.');
+      return false;
+    }
+
+    if (FirebaseService.hasSignedInUser && !existing.isAiSuggestion) {
+      try {
+        await FirebaseService.deleteCommunityEntryByOwner(
+          entryId,
+          audioId: existing.audioId,
+        );
+      } catch (error) {
+        showToast(
+          SecurityUtils.safeErrorMessage(
+            error,
+            fallback: 'Could not delete your submission.',
+          ),
+        );
+        return false;
+      }
+    }
+
+    _pendingReviewQueue.removeWhere((e) => e.id == entryId);
+    _rejectedEntries.removeWhere((e) => e.id == entryId);
+    showToast('Submission deleted.');
     notifyListeners();
     return true;
   }
@@ -1559,21 +2226,53 @@ class AppState extends ChangeNotifier {
     String exampleSubanen = '',
     String culturalNote = '',
   }) async {
-    final cleanSub = subanen.trim();
-    if (cleanSub.isEmpty) return false;
+    if (_currentUser.role != UserRole.admin) {
+      showToast('Only admins can publish verified words.');
+      return false;
+    }
+    final cleanSub = SecurityUtils.sanitizeInput(
+      subanen,
+      maxLength: SecurityUtils.maxWordLength,
+    );
+    final cleanEng = SecurityUtils.sanitizeInput(
+      english,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    final cleanFil = SecurityUtils.sanitizeInput(
+      filipino,
+      maxLength: SecurityUtils.maxTranslationLength,
+    );
+    if (cleanSub.isEmpty || cleanEng.isEmpty || cleanFil.isEmpty) {
+      showToast('Subanen, Filipino, and English fields are required.');
+      return false;
+    }
+    if (hasDuplicateEntry(
+      subanen: cleanSub,
+      filipino: cleanFil,
+      english: cleanEng,
+    )) {
+      showToast('A matching entry for "$cleanSub" already exists.');
+      return false;
+    }
     final entry = LexiconEntry(
       id: 'admin-${DateTime.now().millisecondsSinceEpoch}',
       subanen: cleanSub,
       dialect: 'Central Subanen (Admin Verified)',
       phonetic: phonetic.trim().isNotEmpty
-          ? phonetic.trim()
+          ? SecurityUtils.sanitizeInput(phonetic, maxLength: 160)
           : '/${cleanSub.toLowerCase()}/',
-      filipino: filipino.trim(),
-      english: english.trim(),
+      filipino: cleanFil,
+      english: cleanEng,
       partOfSpeech: partOfSpeech,
-      meaning: english.trim(),
-      exampleSubanen: exampleSubanen.trim(),
-      culturalNote: culturalNote.trim(),
+      meaning: cleanEng,
+      exampleSubanen: SecurityUtils.sanitizeInput(
+        exampleSubanen,
+        maxLength: SecurityUtils.maxTranslationLength,
+      ),
+      culturalNote: SecurityUtils.sanitizeInput(
+        culturalNote,
+        maxLength: SecurityUtils.maxNotesLength,
+      ),
       isVerified: true,
       isAiSuggestion: false,
       submittedBy: _currentUser.name,
@@ -1703,6 +2402,17 @@ class AppState extends ChangeNotifier {
       body: '"${approved.subanen}" is now live in the Community Hub.',
       type: 'community',
     );
+    if (approved.ownerUid != null &&
+        approved.ownerUid != FirebaseService.currentUserUid) {
+      unawaited(
+        FirebaseService.createUserNotification(
+          targetUid: approved.ownerUid,
+          title: 'Contribution Verified',
+          body: 'Your word "${approved.subanen}" is now verified and live.',
+          type: 'community',
+        ).catchError((Object _) => null),
+      );
+    }
     showToast('Entry approved and marked "Verified".');
     notifyListeners();
     return true;
@@ -1756,6 +2466,17 @@ class AppState extends ChangeNotifier {
     if (currentIdx == -1) return false;
     _pendingReviewQueue.removeAt(currentIdx);
     _rejectedEntries.insert(0, rejected);
+    if (rejected.ownerUid != null &&
+        rejected.ownerUid != FirebaseService.currentUserUid) {
+      unawaited(
+        FirebaseService.createUserNotification(
+          targetUid: rejected.ownerUid,
+          title: 'Contribution Needs Revision',
+          body: '"${rejected.subanen}" was returned: $reason',
+          type: 'community',
+        ).catchError((Object _) => null),
+      );
+    }
     showToast('Entry returned or rejected with notes.');
     notifyListeners();
     return true;

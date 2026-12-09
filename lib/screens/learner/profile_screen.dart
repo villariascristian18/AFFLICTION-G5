@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../models/user_profile.dart';
+import '../../services/firebase_service.dart';
+import '../../services/security_utils.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/personal_backup_dialog.dart';
 import '../../widgets/smooth_transitions.dart';
 import '../../widgets/subalingua_logo.dart';
 import '../admin/admin_overview_screen.dart';
@@ -14,7 +17,10 @@ import 'language_guide_screen.dart';
 import 'learn_screen.dart';
 import 'my_contributions_screen.dart';
 import 'phrasebook_screen.dart';
+import 'reports_screen.dart';
 import 'saved_words_screen.dart';
+import 'security_policy_screen.dart';
+import 'security_report_screen.dart';
 import 'settings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -54,6 +60,144 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _isEditingName = true;
       }
     });
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Change password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: currentCtrl,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Current password',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newCtrl,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'New password',
+                    hintText: '8+ chars, upper, lower, digit, symbol',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm new password',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final issue = SecurityUtils.validatePasswordStrength(
+                  newCtrl.text,
+                );
+                if (issue != null) {
+                  widget.appState.showToast(issue);
+                  return;
+                }
+                if (newCtrl.text != confirmCtrl.text) {
+                  widget.appState.showToast('New passwords do not match.');
+                  return;
+                }
+                final ok = await widget.appState.changePassword(
+                  currentPassword: currentCtrl.text,
+                  newPassword: newCtrl.text,
+                );
+                if (ok && ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Update'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      currentCtrl.dispose();
+      newCtrl.dispose();
+      confirmCtrl.dispose();
+    }
+  }
+
+  Future<void> _showDeleteAccountDialog() async {
+    final passwordCtrl = TextEditingController();
+    final needsPassword = FirebaseService.canChangePassword;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Delete your account?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'This removes your SubaLingua profile, saved words, translation history, notifications, and Gemini API key.',
+                ),
+                if (needsPassword) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passwordCtrl,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirm current password',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.alertRed),
+              child: const Text('Delete account'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final deleted = await widget.appState.deleteOwnAccount(
+        currentPassword: needsPassword ? passwordCtrl.text : null,
+      );
+      if (deleted && mounted) {
+        Navigator.pushNamedAndRemoveUntil(context, '/signin', (route) => false);
+      }
+    } finally {
+      passwordCtrl.dispose();
+    }
   }
 
   @override
@@ -325,6 +469,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             );
                           },
                         ),
+                        _MenuRow(
+                          icon: Icons.assessment_outlined,
+                          iconBg: AppColors.pastelLavenderCard,
+                          title: 'Summary Reports',
+                          subtitle: 'View & export learning and community metrics',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ReportsScreen(appState: state),
+                              ),
+                            );
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -382,6 +540,78 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 14),
 
+                    _MenuCard(
+                      title: 'SECURITY, PRIVACY & BACKUP',
+                      items: [
+                        if (FirebaseService.canChangePassword)
+                          _MenuRow(
+                            icon: Icons.password_rounded,
+                            iconBg: AppColors.pastelLavenderCard,
+                            title: 'Change Password',
+                            subtitle: 'Verify current password to set a new one',
+                            onTap: _showChangePasswordDialog,
+                          ),
+                        _MenuRow(
+                          icon: Icons.backup_outlined,
+                          iconBg: AppColors.pastelMintCard,
+                          title: 'Personal Backup & Restore',
+                          subtitle: 'Export or restore saved words and history',
+                          onTap: () => showPersonalBackupDialog(context, state),
+                        ),
+                        _MenuRow(
+                          icon: Icons.shield_outlined,
+                          iconBg: AppColors.pastelLavenderCard,
+                          title: 'Security & Privacy Rules',
+                          subtitle: 'Account rules, consent & data handling',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SecurityPolicyScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        _MenuRow(
+                          icon: Icons.report_problem_outlined,
+                          iconBg: AppColors.pastelPinkCard,
+                          title: 'Report Security Incident',
+                          subtitle: 'Flag unauthorized access or suspicious changes',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    SecurityReportScreen(appState: state),
+                              ),
+                            );
+                          },
+                        ),
+                        if (state.isSignedIn &&
+                            user.role != UserRole.admin) ...[
+                          _MenuRow(
+                            icon: Icons.badge_outlined,
+                            iconBg: AppColors.pastelAmberCard,
+                            title: user.requestedReviewer
+                                ? 'Reviewer Role Requested'
+                                : 'Request Reviewer Role',
+                            subtitle: user.requestedReviewer
+                                ? 'Pending administrator approval'
+                                : 'Apply to verify Subanen community entries',
+                            onTap: () => state.requestReviewerRole(),
+                          ),
+                          _MenuRow(
+                            icon: Icons.delete_forever_outlined,
+                            iconBg: AppColors.pastelPinkCard,
+                            title: 'Delete My Account',
+                            subtitle: 'Remove profile and personal records',
+                            onTap: _showDeleteAccountDialog,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
                     // Role Workspaces (hidden unless signed in as Admin or Reviewer)
                     if (user.role == UserRole.admin ||
                         user.role == UserRole.reviewer) ...[
@@ -434,69 +664,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => AdminOverviewScreen(
-                                            appState: state,
+                                if (user.role == UserRole.admin) ...[
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => AdminOverviewScreen(
+                                              appState: state,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.admin_panel_settings_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Admin'),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.terracotta,
+                                        side: const BorderSide(
+                                          color: AppColors.pastelAmberCard,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            999,
                                           ),
                                         ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.admin_panel_settings_outlined,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Admin'),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.terracotta,
-                                      side: const BorderSide(
-                                        color: AppColors.pastelAmberCard,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton(
-                                onPressed: state.requestReviewerRole,
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: user.requestedReviewer
-                                      ? AppColors.softMintSurface
-                                      : Colors.white,
-                                  side: BorderSide(
-                                    color: user.requestedReviewer
-                                        ? AppColors.verifiedGreen
-                                        : AppColors.borderLight,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                ),
-                                child: Text(
-                                  user.requestedReviewer
-                                      ? 'Reviewer role requested'
-                                      : 'Request reviewer role',
-                                  style: TextStyle(
-                                    color: user.requestedReviewer
-                                        ? AppColors.verifiedGreen
-                                        : AppColors.textPrimary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
                             ),
                           ],
                         ),

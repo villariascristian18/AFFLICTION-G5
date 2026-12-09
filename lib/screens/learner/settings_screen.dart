@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ai_api_key_dialog.dart';
+import '../../widgets/personal_backup_dialog.dart';
 import 'language_guide_screen.dart';
+import 'security_policy_screen.dart';
+import 'security_report_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState appState;
@@ -28,6 +31,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _configureAiKey() async {
     await showAiApiKeyDialog(context, widget.appState);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _confirmClearHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear translation history?'),
+        content: const Text(
+          'This removes your saved translation history from this device and your account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.alertRed),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.appState.clearTranslationHistory();
     if (mounted) setState(() {});
   }
 
@@ -220,9 +249,101 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               color: AppColors.textMuted,
                             ),
                           ),
+                          onTap: _confirmClearHistory,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _SectionCard(
+                      title: 'SECURITY, PRIVACY & BACKUP',
+                      children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.backup_outlined,
+                            color: AppColors.primaryPurple,
+                          ),
+                          title: const Text(
+                            'Personal backup & restore',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Export or restore saved words and history JSON',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => showPersonalBackupDialog(context, state),
+                        ),
+                        const Divider(color: AppColors.borderSubtle, height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.shield_outlined,
+                            color: AppColors.primaryPurple,
+                          ),
+                          title: const Text(
+                            'Security & privacy rules',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Credential safety, consent & user responsibilities',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
                           onTap: () {
-                            state.clearTranslationHistory();
-                            setState(() {});
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const SecurityPolicyScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const Divider(color: AppColors.borderSubtle, height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.report_problem_outlined,
+                            color: AppColors.alertRed,
+                          ),
+                          title: const Text(
+                            'Report security incident',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Alert admins about unauthorized access or tampering',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    SecurityReportScreen(appState: state),
+                              ),
+                            );
                           },
                         ),
                       ],

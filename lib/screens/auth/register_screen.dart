@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../services/security_utils.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/smooth_transitions.dart';
+import '../learner/security_policy_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   final AppState appState;
@@ -18,6 +20,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   bool _agree = false;
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -27,13 +30,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   bool get _isValid {
+    final checks = SecurityUtils.checkPasswordRules(_passwordController.text);
     return _nameController.text.trim().isNotEmpty &&
-        _emailController.text.contains('@') &&
-        _passwordController.text.length >= 8 &&
+        SecurityUtils.isValidEmail(_emailController.text) &&
+        checks.allPassed &&
+        _passwordController.text == _confirmPasswordController.text &&
         _agree;
   }
 
@@ -206,13 +212,51 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           TextField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
+                            autocorrect: false,
+                            enableSuggestions: false,
                             onChanged: (_) => setState(() {}),
                             decoration: const InputDecoration(
-                              hintText: 'At least 8 characters',
+                              hintText: '8+ chars, upper, lower, digit & symbol',
                               prefixIcon: Icon(
                                 Icons.lock_outline_rounded,
                                 size: 19,
                               ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _PasswordRuleRow(
+                            checks: SecurityUtils.checkPasswordRules(
+                              _passwordController.text,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Confirm password *',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _confirmPasswordController,
+                            obscureText: _obscurePassword,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              hintText: 'Re-enter password',
+                              prefixIcon: const Icon(
+                                Icons.lock_reset_rounded,
+                                size: 19,
+                              ),
+                              errorText:
+                                  _confirmPasswordController.text.isNotEmpty &&
+                                      _confirmPasswordController.text !=
+                                          _passwordController.text
+                                  ? 'Passwords do not match'
+                                  : null,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -241,7 +285,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   child: Padding(
                                     padding: EdgeInsets.only(top: 10),
                                     child: Text(
-                                      'I agree to the terms and to my contributions being stored and reviewed by Subanen speakers.',
+                                      'I agree to the terms, security rules, and my contributions being stored and reviewed by Subanen speakers.',
                                       style: TextStyle(
                                         fontSize: 13,
                                         height: 1.4,
@@ -251,6 +295,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const SecurityPolicyScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.shield_outlined, size: 16),
+                              label: const Text('Read Security & Privacy Rules'),
                             ),
                           ),
                           const SizedBox(height: 18),
@@ -393,6 +453,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PasswordRuleRow extends StatelessWidget {
+  final PasswordChecks checks;
+
+  const _PasswordRuleRow({required this.checks});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, bool ok) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: ok
+              ? AppColors.verifiedGreen.withValues(alpha: 0.14)
+              : AppTheme.softSurface(context),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          '${ok ? "✓" : "•"} $label',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: ok
+                ? AppColors.verifiedGreen
+                : AppTheme.textMuted(context),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        chip('8+ chars', checks.hasMinLength),
+        chip('Uppercase', checks.hasUppercase),
+        chip('Lowercase', checks.hasLowercase),
+        chip('Number', checks.hasDigit),
+        chip('Symbol', checks.hasSymbol),
+      ],
     );
   }
 }

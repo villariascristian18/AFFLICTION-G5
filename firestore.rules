@@ -14,6 +14,14 @@ service cloud.firestore {
         && request.auth.token.email == 'admin@subanen.app';
     }
 
+    function isReviewer() {
+      return isAdmin()
+        || (signedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'learner') in ['reviewer', 'admin']
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountStatus', 'active') == 'active');
+    }
+
     function recreatesDeletedUser(userId) {
       return ownsUser(userId)
         && resource.data.accountStatus == 'deleted'
@@ -48,10 +56,14 @@ service cloud.firestore {
         || recreatesDeletedUser(userId)
         || (ownsUser(userId)
           && request.resource.data.role == resource.data.role
-          && request.resource.data.get('accountStatus', 'active')
-            == resource.data.get('accountStatus', 'active')
-          && request.resource.data.get('accountStatusReason', '')
-            == resource.data.get('accountStatusReason', ''));
+          && (
+            (request.resource.data.get('accountStatus', 'active')
+                == resource.data.get('accountStatus', 'active')
+              && request.resource.data.get('accountStatusReason', '')
+                == resource.data.get('accountStatusReason', ''))
+            || (resource.data.role != 'admin'
+              && request.resource.data.accountStatus == 'deleted')
+          ));
       allow delete: if isAdmin();
 
       match /private_settings/{settingId} {
@@ -70,6 +82,11 @@ service cloud.firestore {
 
       match /saved_words/{wordId} {
         allow read, create, update, delete: if ownsUser(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow read, update, delete: if ownsUser(userId) || isAdmin();
+        allow create: if ownsUser(userId) || isAdmin();
       }
     }
 
@@ -132,7 +149,9 @@ service cloud.firestore {
     }
 
     match /correction_suggestions/{suggestionId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin()
+        || isReviewer()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'targetId',
@@ -176,6 +195,7 @@ service cloud.firestore {
 
     match /community_entries/{entryId} {
       allow read: if isAdmin()
+        || isReviewer()
         || (signedIn()
           && (resource.data.status == 'verified'
             || resource.data.ownerUid == request.auth.uid));
@@ -186,11 +206,23 @@ service cloud.firestore {
           && request.resource.data.isVerified == false
           && request.resource.data.consentGiven == true
           && request.resource.data.consentRecordedAt == request.time);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && resource.data.status in ['pending', 'rejected']
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.isVerified == false
+          && request.resource.data.consentGiven == true);
+      allow delete: if isAdmin()
+        || (signedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && resource.data.status in ['pending', 'rejected']);
     }
 
     match /community_audio/{entryId} {
       allow read: if isAdmin()
+        || isReviewer()
         || (signedIn()
           && (resource.data.ownerUid == request.auth.uid
             || get(/databases/$(database)/documents/community_entries/$(entryId)).data.status == 'verified'));
@@ -203,7 +235,65 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.ownerUid == request.auth.uid
           && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.audioId == entryId
           && getAfter(/databases/$(database)/documents/community_entries/$(entryId)).data.status == 'pending');
-      allow update, delete: if isAdmin();
+      allow update, delete: if isAdmin()
+        || (signedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && get(/databases/$(database)/documents/community_entries/$(entryId)).data.status in ['pending', 'rejected']);
+    }
+
+    match /security_reports/{reportId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.reporterUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'category',
+          'description',
+          'targetReference',
+          'reporterUid',
+          'reporterEmail',
+          'status',
+          'resolutionNotes',
+          'createdAt'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reporterEmail == request.auth.token.email
+        && request.resource.data.category is string
+        && request.resource.data.category.size() <= 120
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.status in ['open', 'reviewing', 'resolved', 'dismissed'];
+      allow delete: if false;
+    }
+
+    match /security_activity_log/{eventId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.actorUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'action',
+          'details',
+          'actorUid',
+          'actorEmail',
+          'severity',
+          'createdAt'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.severity in ['info', 'warning', 'alert']
+        && request.resource.data.action is string
+        && request.resource.data.action.size() <= 120
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /system_backups/{backupId} {
+      allow read, create, delete: if isAdmin();
+      allow update: if false;
     }
   }
 }

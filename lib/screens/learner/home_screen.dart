@@ -13,6 +13,7 @@ import 'language_guide_screen.dart';
 import 'learn_screen.dart';
 import 'notifications_screen.dart';
 import 'phrasebook_screen.dart';
+import 'reports_screen.dart';
 import 'result_verified_screen.dart';
 import 'settings_screen.dart';
 import 'translate_screen.dart';
@@ -231,6 +232,22 @@ class _HomeScreenState extends State<HomeScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const LanguageGuideScreen(),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.assessment_outlined,
+                    color: AppColors.primaryPurple,
+                  ),
+                  title: const Text('Summary Reports'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReportsScreen(appState: state),
                       ),
                     );
                   },
@@ -668,12 +685,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _GlassActionTile(
-                          icon: Icons.mic_rounded,
-                          title: 'Voice Translator',
-                          subtitle: 'Coming soon',
-                          onTap: () => state.showToast(
-                            'Voice Translator is coming soon!',
-                          ),
+                          icon: Icons.assessment_rounded,
+                          title: 'Summary Reports',
+                          subtitle: 'Progress & metrics',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ReportsScreen(appState: state),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],

@@ -117,8 +117,33 @@ class _SubanenTranslatorAppState extends State<SubanenTranslatorApp> {
     super.dispose();
   }
 
+  Map<String, WidgetBuilder> _buildRoutes() {
+    return {
+      '/': (context) => _RouteAccessGuard(
+        appState: _appState,
+        allowedRoles: UserRole.values,
+        child: MainShell(appState: _appState),
+      ),
+      '/welcome': (context) => OnboardingScreen(appState: _appState),
+      '/signin': (context) => SignInScreen(appState: _appState),
+      '/register': (context) => RegisterScreen(appState: _appState),
+      '/forgot': (context) => ForgotPasswordScreen(appState: _appState),
+      '/reviewer': (context) => _RouteAccessGuard(
+        appState: _appState,
+        allowedRoles: const [UserRole.reviewer, UserRole.admin],
+        child: ReviewerScreen(appState: _appState),
+      ),
+      '/admin': (context) => _RouteAccessGuard(
+        appState: _appState,
+        allowedRoles: const [UserRole.admin],
+        child: AdminOverviewScreen(appState: _appState),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final routeMap = _buildRoutes();
     return MaterialApp(
       title: 'SubaLingua',
       debugShowCheckedModeBanner: false,
@@ -154,16 +179,85 @@ class _SubanenTranslatorAppState extends State<SubanenTranslatorApp> {
           : widget.initialSession != null
           ? (widget.initialSession!.role == UserRole.admin ? '/admin' : '/')
           : '/welcome',
-      routes: {
-        '/': (context) => MainShell(appState: _appState),
-        '/welcome': (context) => OnboardingScreen(appState: _appState),
-        '/signin': (context) => SignInScreen(appState: _appState),
-        '/register': (context) => RegisterScreen(appState: _appState),
-        '/forgot': (context) => ForgotPasswordScreen(appState: _appState),
-        '/reviewer': (context) => ReviewerScreen(appState: _appState),
-        '/admin': (context) => AdminOverviewScreen(appState: _appState),
+      onGenerateInitialRoutes: (String initialRouteName) {
+        final builder = routeMap[initialRouteName] ?? routeMap['/welcome']!;
+        return [
+          MaterialPageRoute<void>(
+            settings: RouteSettings(name: initialRouteName),
+            builder: builder,
+          ),
+        ];
       },
+      routes: routeMap,
     );
+  }
+}
+
+class _RouteAccessGuard extends StatefulWidget {
+  final AppState appState;
+  final List<UserRole> allowedRoles;
+  final Widget child;
+
+  const _RouteAccessGuard({
+    required this.appState,
+    required this.allowedRoles,
+    required this.child,
+  });
+
+  @override
+  State<_RouteAccessGuard> createState() => _RouteAccessGuardState();
+}
+
+class _RouteAccessGuardState extends State<_RouteAccessGuard> {
+  bool _redirectScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.appState.addListener(_checkAccess);
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_checkAccess);
+    super.dispose();
+  }
+
+  void _checkAccess() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = widget.appState.isSignedIn;
+    final role = widget.appState.currentUser.role;
+    final authorized = signedIn && widget.allowedRoles.contains(role);
+
+    if (!authorized && !_redirectScheduled) {
+      _redirectScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final targetRoute = signedIn ? '/' : '/signin';
+        widget.appState.showToast(
+          signedIn
+              ? 'Access restricted for your account role.'
+              : 'Sign in to access this screen.',
+        );
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          targetRoute,
+          (route) => false,
+        );
+      });
+    }
+
+    if (!authorized) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return widget.child;
   }
 }
 

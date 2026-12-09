@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
 
+import '../../models/lexicon_entry.dart';
 import '../../services/audio_recording_utils.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -13,12 +14,14 @@ import '../../theme/app_theme.dart';
 class ContributeScreen extends StatefulWidget {
   final AppState appState;
   final String? initialSubanen;
+  final LexiconEntry? initialEntry;
   final VoidCallback? onBack;
 
   const ContributeScreen({
     super.key,
     required this.appState,
     this.initialSubanen,
+    this.initialEntry,
     this.onBack,
   });
 
@@ -74,9 +77,16 @@ class _ContributeScreenState extends State<ContributeScreen> {
   @override
   void initState() {
     super.initState();
+    final editing = widget.initialEntry;
     _subanenController = TextEditingController(
-      text: widget.initialSubanen ?? '',
+      text: editing?.subanen ?? widget.initialSubanen ?? '',
     );
+    if (editing != null) {
+      _filipinoController.text = editing.filipino;
+      _englishController.text = editing.english;
+      _exampleController.text = editing.exampleSubanen;
+      _consent = editing.consentGiven;
+    }
     _previewCompleteSubscription = _previewPlayer.onPlayerComplete.listen((_) {
       if (mounted) setState(() {});
     });
@@ -228,18 +238,31 @@ class _ContributeScreenState extends State<ContributeScreen> {
     if (!_isFormReady || _isSubmitting) return;
     setState(() => _isSubmitting = true);
 
-    final submitted = await widget.appState.submitContribution(
-      subanen: _subanenController.text,
-      filipino: _filipinoController.text,
-      english: _englishController.text,
-      consentGiven: _consent,
-      example: _exampleController.text,
-      audioBytes: _recordedAudio,
-      audioDurationSeconds: _recordSeconds,
-    );
+    final editing = widget.initialEntry;
+    final submitted = editing != null
+        ? await widget.appState.updateOwnContribution(
+            entryId: editing.id,
+            subanen: _subanenController.text,
+            filipino: _filipinoController.text,
+            english: _englishController.text,
+            example: _exampleController.text,
+          )
+        : await widget.appState.submitContribution(
+            subanen: _subanenController.text,
+            filipino: _filipinoController.text,
+            english: _englishController.text,
+            consentGiven: _consent,
+            example: _exampleController.text,
+            audioBytes: _recordedAudio,
+            audioDurationSeconds: _recordSeconds,
+          );
     if (!mounted) return;
     setState(() => _isSubmitting = false);
     if (!submitted) return;
+    if (editing != null) {
+      Navigator.pop(context, true);
+      return;
+    }
 
     showModalBottomSheet(
       context: context,

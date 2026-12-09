@@ -1,28 +1,54 @@
 import 'package:flutter/material.dart';
+
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/status_pill.dart';
 import 'phrasebook_screen.dart';
 import 'result_verified_screen.dart';
 
-class SavedWordsScreen extends StatelessWidget {
+class SavedWordsScreen extends StatefulWidget {
   final AppState appState;
 
   const SavedWordsScreen({super.key, required this.appState});
 
   @override
+  State<SavedWordsScreen> createState() => _SavedWordsScreenState();
+}
+
+class _SavedWordsScreenState extends State<SavedWordsScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final savedWords = appState.savedLexiconEntries;
+    final allSaved = widget.appState.savedLexiconEntries;
+    final cleanQuery = _query.trim().toLowerCase();
+    final savedWords = cleanQuery.isEmpty
+        ? allSaved
+        : allSaved
+              .where(
+                (entry) =>
+                    entry.subanen.toLowerCase().contains(cleanQuery) ||
+                    entry.english.toLowerCase().contains(cleanQuery) ||
+                    entry.filipino.toLowerCase().contains(cleanQuery),
+              )
+              .toList();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Container(
-        decoration: AppTheme.pastelPageBackground,
+        decoration: AppTheme.pageBackground(context),
         child: SafeArea(
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
                 child: Row(
                   children: [
                     InkWell(
@@ -32,19 +58,15 @@ class SavedWordsScreen extends StatelessWidget {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.glassFill(context, opacity: 0.85),
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                          border: Border.all(
+                            color: AppTheme.glassBorder(context),
+                          ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back,
-                          color: AppColors.textPrimary,
+                          color: AppTheme.textPrimary(context),
                           size: 20,
                         ),
                       ),
@@ -54,19 +76,19 @@ class SavedWordsScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Saved Words',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              color: AppTheme.textPrimary(context),
                             ),
                           ),
                           Text(
-                            '${savedWords.length} bookmarked entries',
-                            style: const TextStyle(
+                            '${allSaved.length} bookmarked entries',
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textMuted,
+                              color: AppTheme.textMuted(context),
                             ),
                           ),
                         ],
@@ -77,7 +99,8 @@ class SavedWordsScreen extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => PhrasebookScreen(appState: appState),
+                            builder: (_) =>
+                                PhrasebookScreen(appState: widget.appState),
                           ),
                         );
                       },
@@ -98,6 +121,18 @@ class SavedWordsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              if (allSaved.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(
+                      hintText: 'Search saved words...',
+                      prefixIcon: Icon(Icons.search, size: 19),
+                    ),
+                  ),
+                ),
               Expanded(
                 child: savedWords.isEmpty
                     ? Center(
@@ -120,21 +155,23 @@ class SavedWordsScreen extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              const Text(
-                                'No saved words yet',
+                              Text(
+                                allSaved.isEmpty
+                                    ? 'No saved words yet'
+                                    : 'No matching saved words',
                                 style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                                  color: AppTheme.textPrimary(context),
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
+                              Text(
                                 'Tap the heart or bookmark icon on any dictionary or translation result to save it here.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: AppColors.textMuted,
+                                  color: AppTheme.textMuted(context),
                                   height: 1.4,
                                 ),
                               ),
@@ -155,7 +192,7 @@ class SavedWordsScreen extends StatelessWidget {
                                 MaterialPageRoute(
                                   builder: (_) => ResultVerifiedScreen(
                                     entry: entry,
-                                    appState: appState,
+                                    appState: widget.appState,
                                   ),
                                 ),
                               );
@@ -164,15 +201,21 @@ class SavedWordsScreen extends StatelessWidget {
                             child: Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppTheme.glassFill(
+                                  context,
+                                  opacity: 0.86,
+                                ),
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: AppColors.borderLight),
+                                border: Border.all(
+                                  color: AppTheme.glassBorder(context),
+                                ),
                               ),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Row(
                                           children: [
@@ -181,10 +224,12 @@ class SavedWordsScreen extends StatelessWidget {
                                                 entry.subanen,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 16,
                                                   fontWeight: FontWeight.w700,
-                                                  color: AppColors.textPrimary,
+                                                  color: AppTheme.textPrimary(
+                                                    context,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -199,9 +244,9 @@ class SavedWordsScreen extends StatelessWidget {
                                               : entry.filipino,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13,
-                                            color: AppColors.textBody,
+                                            color: AppTheme.textBody(context),
                                           ),
                                         ),
                                       ],
@@ -212,7 +257,10 @@ class SavedWordsScreen extends StatelessWidget {
                                       Icons.favorite,
                                       color: Color(0xFFE04F70),
                                     ),
-                                    onPressed: () => appState.toggleSaveWord(entry.id),
+                                    onPressed: () {
+                                      widget.appState.toggleSaveWord(entry.id);
+                                      setState(() {});
+                                    },
                                   ),
                                 ],
                               ),

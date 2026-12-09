@@ -6,6 +6,7 @@ import '../../widgets/glass_card.dart';
 import '../../widgets/smooth_transitions.dart';
 import '../../widgets/subalingua_logo.dart';
 import '../admin/admin_overview_screen.dart';
+import '../learner/security_policy_screen.dart';
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
@@ -239,6 +240,8 @@ class _SignInScreenState extends State<SignInScreen> {
                       TextField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         decoration: const InputDecoration(
                           hintText: '••••••••',
                           prefixIcon: Icon(Icons.lock_outline_rounded, size: 19),
@@ -438,12 +441,27 @@ class _SignInScreenState extends State<SignInScreen> {
 
                 const SizedBox(height: 16),
                 Text(
-                  'Contributions require consent. Your data stays under the Subanen community’s control.',
+                  'Contributions require consent. Suspect unauthorized access? Reset your password or report it after sign in.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
                     color: AppTheme.textMuted(context),
                     height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SecurityPolicyScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.shield_outlined, size: 16),
+                    label: const Text('Security & Privacy Rules'),
                   ),
                 ),
               ],
